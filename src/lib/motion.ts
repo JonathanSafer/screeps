@@ -32,8 +32,8 @@ const m = {
             && ccache.lastPos.isEqualTo(creep.pos) 
             && ccache.lastMove 
             && ccache.lastMove == Game.time - 1)
-        //if everything is good to go, MBP
-        if(pathVerified && routeVerified && !moveFailed){ 
+        //if everything is good to go, MBP. An empty path throws in xxscreeps, so rebuild instead.
+        if(pathVerified && routeVerified && !moveFailed && ccache.path && ccache.path.length){ 
             //check for portals
             if(!ccache.lastPos || ccache.lastPos.roomName == creep.pos.roomName
                 || !u.isIntersection(creep.pos.roomName)){//if new room is an intersection, check for portals
@@ -57,7 +57,7 @@ const m = {
         const routeFound = 
             m.getRouteAndPath(creep, endPos, avoidEnemies, range, boundingBox)
 
-        if(routeFound){//if pathing successful, MBP
+        if(routeFound && ccache.path && ccache.path.length){//if pathing successful, MBP
             if(creep.moveByPath(ccache.path) == OK){
                 ccache.lastMove = Game.time
                 ccache.lastPos = creep.pos
@@ -442,7 +442,8 @@ const m = {
                 return costs
             }
         })
-        creep.moveByPath(retreatPath.path)
+        if(retreatPath.path.length)
+            creep.moveByPath(retreatPath.path)
     }
 }
 
