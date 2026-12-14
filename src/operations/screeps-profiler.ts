@@ -291,7 +291,9 @@ const Profiler = {
     },
 
     isProfiling() {
-        if (!enabled || !Memory.profiler) {
+        // xxscreeps calls wrapped prototypes while building Game, and stringifies Memory
+        // after it clears the Game global. Skip profiling whenever Game is not available.
+        if (typeof Game === "undefined" || !enabled || !Memory.profiler) {
             return false
         }
         return !Memory.profiler.disableTick || Game.time <= Memory.profiler.disableTick

@@ -33,7 +33,9 @@ const m = {
             && ccache.lastMove 
             && ccache.lastMove == Game.time - 1)
         //if everything is good to go, MBP
-        if(pathVerified && routeVerified && !moveFailed){ 
+        // xxscreeps throws from moveByPath when the cached path is empty. Official returns a code
+        // and this function rebuilds the path. Skip the call and rebuild.
+        if(pathVerified && routeVerified && !moveFailed && ccache.path && ccache.path.length){ 
             //check for portals
             if(!ccache.lastPos || ccache.lastPos.roomName == creep.pos.roomName
                 || !u.isIntersection(creep.pos.roomName)){//if new room is an intersection, check for portals
