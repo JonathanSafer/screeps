@@ -40,6 +40,11 @@ profiler.enable()
 export function loop() {
     "use strict"
     profiler.wrap(function () {
+        // Official Screeps re-runs the module every tick, which recreates Memory.settings
+        // after setGameState wipes it. xxscreeps evaluates the module once, so restore it here.
+        if (!Memory.settings) {
+            Memory.settings = { allies: settings.allies }
+        }
         RawMemory.setActiveSegments([])
         global.Tmp = {}
         data.updateData()

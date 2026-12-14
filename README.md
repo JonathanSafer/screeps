@@ -88,6 +88,36 @@ There are some automated roles that currently run off of flagging mechanisms. Th
 * `SpawnBreaker(city, boosted)` spawn a breaker from specified city. If boosted is true, the city will attempt to make the breaker boosted
 * `SpawnRole(role, city, boosted)` spawn any role from specified city. If boosted is true, the city will attempt to make the creep boosted
 
+## Local xxscreeps
+
+Tested with [xxscreeps](https://github.com/laverdet/xxscreeps) **0.2.1** on Node.js **24**. That npm release's world command is `import` (current git `main` calls the same step `initialize`). The server is `http://localhost:21025`.
+
+```sh
+# one-time server
+mkdir -p ~/xxscreeps && cd ~/xxscreeps
+npm install xxscreeps@0.2.1
+npx xxscreeps import
+
+# bot bundle
+cd /path/to/this/repo
+npm ci
+npm run build
+
+# user, code, and a spawn. The name must be ${room}0 (W8N30 for W8N3).
+cd ~/xxscreeps
+npx xxscreeps manage bot add Piky /path/to/this/repo/dist --spawn W8N3 27,13
+node /path/to/this/repo/scripts/xxscreeps/rename-spawn.mjs W8N3
+npx xxscreeps start --attach-console Piky
+```
+
+`import` loads the bundled W0N0–W10N10 map. `W8N3` `27,13` is an open 13x13 on that map, a few tiles from both sources. Later code uploads are `npx xxscreeps manage bot update Piky /path/to/this/repo/dist`. `game.tickSpeed` in `.screepsrc.yaml` is the delay between ticks, in milliseconds (`0` runs as fast as the machine can).
+
+Three small compatibility shims, all in this repo:
+
+- `Memory.settings` is created again at the start of `loop`. xxscreeps evaluates the bundle once; official Screeps re-runs it every tick, which is what used to recreate settings after `setGameState` cleared Memory.
+- `screeps-profiler` `isProfiling` does not touch `Game` when that global is missing. xxscreeps calls wrapped prototypes while building `Game`, and stringifies Memory after clearing `Game`.
+- `newMove` does not call `moveByPath` with an empty cached path. xxscreeps throws; the official runtime returns an error code and the path is rebuilt.
+
 # Best Practices for making changes
 - Make new paths in memory for new usecases. For example Memory.attacks.xxxx instead of Memory.xxxx. Easier to change and clean up this way.
 - Cache things in Cache.xxx if we can afford to lose them. This saves cpu from memory lookups on each tick.
