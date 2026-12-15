@@ -47,6 +47,16 @@ function logRclIncreases(cities: Room[]) {
     }
 }
 
+function logGclIncreases() {
+    const level = Game.gcl && Game.gcl.level
+    if (!level) return
+    const previous = Memory.gclLevel
+    if (previous !== undefined && level > previous) {
+        Log.info("GCL " + previous + " -> " + level)
+    }
+    if (previous !== level) Memory.gclLevel = level
+}
+
 c.setGameState()
 
 profiler.enable()
@@ -73,6 +83,7 @@ export function loop() {
             const localCreeps = u.splitCreepsByCity()
             const myCities = u.getMyCities()
             logRclIncreases(myCities)
+            logGclIncreases()
             let claimRoom, unclaimRoom
 
             if(Memory.gameState == 0)

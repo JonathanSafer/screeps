@@ -107,6 +107,7 @@ declare global {
             totalTime?: number
         }
         startTick?: number
+        gclLevel?: number
         benchmark?: {}
         settings?: {
             allies: string[]
