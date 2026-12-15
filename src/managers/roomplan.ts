@@ -518,6 +518,8 @@ const p = {
         }
         if(structureType == STRUCTURE_TOWER && room.controller.safeMode > 5000)
             return
+        if(structureType == STRUCTURE_EXTENSION && room.controller.level < 5 && p.besideSpawn(room, pos))
+            return
 
         const look = room.lookAt(pos.x, pos.y)
         if(structureType == STRUCTURE_TERMINAL && room.controller.level < 5 && room.controller.level > 1 && !room.storage){
@@ -534,6 +536,24 @@ const p = {
 
         if(room.createConstructionSite(pos.x, pos.y, structureType, name) == 0)
             roomInfo.cSites++
+    },
+
+    besideSpawn: function(room: Room, pos){
+        const plan = room.memory.plan
+        if(!plan) return false
+        const spawns = plan.buildings && plan.buildings.spawn
+        if(spawns){
+            for(const spawn of spawns){
+                if(Math.max(Math.abs(spawn.x - pos.x), Math.abs(spawn.y - pos.y)) <= 1) return true
+            }
+            return false
+        }
+        for(const location of template.buildings.spawn.pos){
+            const x = plan.x + location.x - template.offset.x
+            const y = plan.y + location.y - template.offset.y
+            if(Math.max(Math.abs(x - pos.x), Math.abs(y - pos.y)) <= 1) return true
+        }
+        return false
     },
 
     buildExtractor: function(room) {
