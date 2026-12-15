@@ -565,9 +565,12 @@ function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
                 spawn.memory.wallMultiplier = Math.min(spawn.memory.wallMultiplier + .1, 10)
             const minHits = _.min(walls, wall => wall.hits).hits
             const defenseMode = !spawn.room.controller.safeMode && spawn.room.controller.safeModeCooldown
-            const wallHeight = Game.gcl.level < settings.wallHeightGCL ? settings.wallHeight[Math.min(rcl - 1, 3)] : settings.wallHeight[rcl - 1] *  spawn.memory.wallMultiplier
-            if(minHits < wallHeight || (defenseMode && Game.gcl.level >= settings.wallHeightGCL)){
-                cU.scheduleIfNeeded(cN.BUILDER_NAME, 3, rcl >= 6, spawn, creeps)
+            const early = Game.gcl.level < settings.wallHeightGCL
+            const wallHeight = early ? settings.wallHeight[Math.min(rcl - 1, 3)] : settings.wallHeight[rcl - 1] *  spawn.memory.wallMultiplier
+            // Decay of a few thousand hits should not keep a crew on the payroll.
+            const hire = early ? minHits < wallHeight - 5000 : (minHits < wallHeight || defenseMode)
+            if(hire){
+                cU.scheduleIfNeeded(cN.BUILDER_NAME, early ? 1 : 3, rcl >= 6, spawn, creeps)
                 return
             }
         }

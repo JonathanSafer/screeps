@@ -718,8 +718,20 @@ const p = {
 
     wantCut: function(room: Room){
         if(room.storage) return true
+        if(!p.firstRoom(room)) return false
         const left = room.controller && room.controller.safeMode
         return !!left && left < settings.earlyWallSafeMode
+    },
+
+    firstRoom: function(room: Room){
+        const level = room.controller.level
+        const progress = room.controller.progress
+        for(const other of u.getMyCities()){
+            if(other.name == room.name || !other.controller) continue
+            if(other.controller.level > level) return false
+            if(other.controller.level == level && other.controller.progress > progress) return false
+        }
+        return true
     },
 
     ensureCut: function(room: Room, plan){
