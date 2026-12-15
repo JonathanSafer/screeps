@@ -116,13 +116,6 @@ function walked(field: Int16Array, x: number, y: number) {
     return distance < 0 ? 250 : distance
 }
 
-function anchorClears(anchor: Tile, group: Piece[], controller: Tile) {
-    for (const piece of group) {
-        if (reach(controller, anchor.x + piece.x, anchor.y + piece.y) <= 4) return false
-    }
-    return true
-}
-
 function reach(a: Tile, x: number, y: number) {
     return Math.max(Math.abs(a.x - x), Math.abs(a.y - y))
 }
@@ -299,12 +292,20 @@ function scoreAnchor(anchor: Tile, openDist: Uint16Array, sourceFields: Int16Arr
     return open - travelCost(anchor, sourceFields, controllerField) * 20
 }
 
-function bestAnchor(group: Piece[], isOpen: (x: number, y: number) => boolean, used: Set<number>, openDist: Uint16Array, sourceFields: Int16Array[], controllerField: Int16Array) {
+function anchorOnSpawn(anchor: Tile, fixed: Tile) {
+    for (const spawn of spawns) {
+        if (Math.max(Math.abs(anchor.x + spawn.x - fixed.x), Math.abs(anchor.y + spawn.y - fixed.y)) <= 1) return true
+    }
+    return false
+}
+
+function bestAnchor(group: Piece[], isOpen: (x: number, y: number) => boolean, used: Set<number>, openDist: Uint16Array, sourceFields: Int16Array[], controllerField: Int16Array, near?: (anchor: Tile) => boolean) {
     let best = null
     let bestScore = -Infinity
     for (let y = 1; y < 49; y++) {
         for (let x = 1; x < 49; x++) {
             const anchor = { x, y }
+            if (near && !near(anchor)) continue
             if (!fits(anchor, group, isOpen, used)) continue
             const score = scoreAnchor(anchor, openDist, sourceFields, controllerField)
             if (score > bestScore) {
@@ -404,22 +405,21 @@ function complete(placed: Placed) {
 }
 
 export function planLayout(isOpen: (x: number, y: number) => boolean, sources: Tile[], controller: Tile, fixedSpawn?: Tile) {
-    let open = isOpen
+    const terrainOpen = isOpen
+    const container = upgradeContainer(controller, terrainOpen)
+    const reserve = reserveAround(controller, container, terrainOpen)
+    const aroundBase = (x: number, y: number) => terrainOpen(x, y) && x >= 4 && y >= 4 && x <= 45 && y <= 45 && !reserve.has(key(x, y))
     let lockedFull = null
     let lockedCore = null
     if (fixedSpawn) {
         const anchor = anchorForSpawn(fixedSpawn)
         const empty = new Set<number>()
-        if (fits(anchor, structures, isOpen, empty) && anchorClears(anchor, structures, controller)) lockedFull = anchor
-        else if (fits(anchor, core, isOpen, empty) && anchorClears(anchor, core, controller)) lockedCore = anchor
-        else open = (x, y) => isOpen(x, y) && Math.max(Math.abs(x - fixedSpawn.x), Math.abs(y - fixedSpawn.y)) > 1
+        if (fits(anchor, structures, aroundBase, empty)) lockedFull = anchor
+        else if (fits(anchor, core, aroundBase, empty)) lockedCore = anchor
     }
-    const terrainOpen = open
-    const container = upgradeContainer(controller, terrainOpen)
-    const reserve = reserveAround(controller, container, terrainOpen)
-    const aroundBase = (x: number, y: number) => terrainOpen(x, y) && x >= 4 && y >= 4 && x <= 45 && y <= 45 && !reserve.has(key(x, y))
+    const nearFixed = fixedSpawn && !lockedFull && !lockedCore ? (anchor: Tile) => anchorOnSpawn(anchor, fixedSpawn) : null
     const aroundTravel = (x: number, y: number) => terrainOpen(x, y) && !reserve.has(key(x, y))
-    open = aroundBase
+    const open = aroundBase
     const dist = distanceTransform(open)
     const used = new Set<number>()
     const placed: Placed = {}
@@ -433,8 +433,8 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
         return { sourceFields, controllerField }
     }
     const fields = () => travel()
-    let fullAnchor = lockedFull || (lockedCore ? null : bestAnchor(structures, open, used, dist, fields().sourceFields, fields().controllerField))
-    const coreCandidate = lockedCore || (lockedFull ? null : bestAnchor(core, open, used, dist, fields().sourceFields, fields().controllerField))
+    let fullAnchor = lockedFull || (lockedCore ? null : bestAnchor(structures, open, used, dist, fields().sourceFields, fields().controllerField, nearFixed))
+    const coreCandidate = lockedCore || (lockedFull ? null : bestAnchor(core, open, used, dist, fields().sourceFields, fields().controllerField, nearFixed))
     if (fullAnchor && coreCandidate && !lockedFull && !lockedCore) {
         const fullTravel = travelCost(fullAnchor, fields().sourceFields, fields().controllerField)
         const coreTravel = travelCost(coreCandidate, fields().sourceFields, fields().controllerField)
