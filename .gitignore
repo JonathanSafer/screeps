@@ -5,6 +5,7 @@ built
 package-lock.json
 
 .DS_Store
+.agents
 *.zip
 .screeps-multimeter.history
 screeps-multimeter.json
