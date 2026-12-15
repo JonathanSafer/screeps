@@ -126,7 +126,6 @@ declare global {
         repPower?: number
         miningPos?: RoomPosition
         moveStatus?: string
-        stuck?: number
         spawnBuffer?: number
         link?: Id<StructureLink>
         construction?: boolean

@@ -63,12 +63,9 @@ function runCity(city, creeps: Creep[]){
     if (nextRole) {
         const budget = nextRoleInfo.budget || (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable)
         const recipe = usedQueue ? types.getRecipe(nextRole.name, budget, room, nextRoleInfo.boosted ? 3 : 0, nextRoleInfo.flag) : null
-        const noPuller = recipe && recipe.indexOf(MOVE) < 0 && !_.some(creeps, c => c.memory.role == cN.RUNNER_NAME)
-        if(usedQueue && noPuller && spawn.memory.sq.length > 1){
+        if(usedQueue && recipe && types.cost(recipe) > room.energyAvailable && spawn.memory.sq.length > 1){
             spawn.memory.sq.push(spawn.memory.sq.shift())
-        } else if(usedQueue && recipe && types.cost(recipe) > room.energyAvailable && spawn.memory.sq.length > 1){
-            spawn.memory.sq.push(spawn.memory.sq.shift())
-        } else if(!noPuller) {
+        } else {
             const spawned = centralSpawn.makeNextCreep(nextRole, city, unhealthyStore, nextRoleInfo.boosted,
                 nextRoleInfo.flag, nextRoleInfo.budget)
             if (spawned && usedQueue) {
