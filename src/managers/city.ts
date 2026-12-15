@@ -50,6 +50,13 @@ function runCity(city, creeps: Creep[]){
     }
     
     let usedQueue = true
+    const cityCreeps = creeps || []
+    const runnerAlive = _.some(cityCreeps, c => c.memory.role == cN.RUNNER_NAME)
+    const minerAlive = _.some(cityCreeps, c => c.memory.role == cN.REMOTE_MINER_NAME)
+    if(!runnerAlive)
+        cU.queueRecoveryRunner(spawn, !minerAlive)
+    if(!runnerAlive && !minerAlive)
+        cU.queueHomeMiner(spawn)
     const nextRoleInfo = sq.peekNextRole(spawn) || {} as QueuedCreep
     const spawnQueueRoleName = nextRoleInfo.role
     let nextRole = spawnQueueRoleName ? nameToRole[spawnQueueRoleName][0] : null
@@ -63,8 +70,9 @@ function runCity(city, creeps: Creep[]){
     if (nextRole) {
         const budget = nextRoleInfo.budget || (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable)
         const recipe = usedQueue ? types.getRecipe(nextRole.name, budget, room, nextRoleInfo.boosted ? 3 : 0, nextRoleInfo.flag) : null
-        const noPuller = recipe && recipe.indexOf(MOVE) < 0 && !_.some(creeps, c => c.memory.role == cN.RUNNER_NAME)
-        if(usedQueue && noPuller && spawn.memory.sq.length > 1){
+        const noPuller = recipe && recipe.indexOf(MOVE) < 0 && !runnerAlive && !cU.runnerQueued(spawn)
+        const reserverBlocking = usedQueue && nextRoleInfo.role == cN.RESERVER_NAME && !runnerAlive && !minerAlive
+        if(usedQueue && (noPuller || reserverBlocking) && spawn.memory.sq.length > 1){
             spawn.memory.sq.push(spawn.memory.sq.shift())
         } else if(usedQueue && recipe && types.cost(recipe) > room.energyAvailable && spawn.memory.sq.length > 1){
             spawn.memory.sq.push(spawn.memory.sq.shift())

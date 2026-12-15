@@ -27,6 +27,52 @@ export const cU = {
         return recipe.length > 0 && recipe.indexOf(MOVE) < 0
     },
 
+    runnerQueued: function(spawn: StructureSpawn) {
+        sq.initialize(spawn)
+        return _.some(spawn.memory.sq, item => item.role == cN.RUNNER_NAME)
+    },
+
+    queueRecoveryRunner: function(spawn: StructureSpawn, shrink: boolean) {
+        const budget = Math.max(spawn.room.energyAvailable, 150)
+        sq.initialize(spawn)
+        const queued = _.filter(spawn.memory.sq, item => item.role == cN.RUNNER_NAME)
+        if(!queued.length){
+            sq.schedule(spawn, cN.RUNNER_NAME, false, null, budget, 1)
+            const runner = spawn.memory.sq.pop()
+            spawn.memory.sq.unshift(runner)
+            return
+        }
+        if(!shrink) return
+        const affordable = _.some(queued, item => {
+            const recipe = types.getRecipe(cN.RUNNER_NAME, item.budget || spawn.room.energyCapacityAvailable, spawn.room, 0, null)
+            return types.cost(recipe) > 0 && types.cost(recipe) <= spawn.room.energyAvailable
+        })
+        if(affordable) return
+        const first = queued[0]
+        first.budget = budget
+        const index = spawn.memory.sq.indexOf(first)
+        if(index > 0){
+            spawn.memory.sq.splice(index, 1)
+            spawn.memory.sq.unshift(first)
+        }
+    },
+
+    queueHomeMiner: function(spawn: StructureSpawn) {
+        sq.initialize(spawn)
+        if(_.some(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME)) return
+        const sources = spawn.memory.sources
+        if(!sources) return
+        let home = null
+        for(const id in sources){
+            if(sources[id] && sources[id].roomName == spawn.room.name){
+                home = id
+                break
+            }
+        }
+        if(!home) return
+        sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, home)
+    },
+
     freeStuckStatic: function(creep: Creep) {
         if(creep.spawning || creep.memory.moveStatus != MoveStatus.STATIC) return
         const spawn = Game.spawns[creep.memory.city]
@@ -35,8 +81,10 @@ export const cU = {
             return
         }
         if(!creep.memory.stuck) creep.memory.stuck = Game.time
-        if(Game.time - creep.memory.stuck > 100)
-            spawn.recycleCreep(creep)
+        if(Game.time - creep.memory.stuck <= 100) return
+        const creeps = u.splitCreepsByCity()[creep.memory.city] || []
+        if(cU.liveRunner(creeps) || cU.runnerQueued(spawn)) return
+        spawn.recycleCreep(creep)
     },
 
     updateCheckpoints: function(creep) {
@@ -180,8 +228,8 @@ export const cU = {
         const creepsOnOperation = _.filter(creepsInField, creep => creep.memory.flag == flag && !(creep.ticksToLive < tickOffset)).length
         const queued = sq.countByInfo(spawn, role, flag)
         let creepsNeeded = count - queued - creepsOnOperation
-        if((role == cN.REMOTE_MINER_NAME || role == cN.UPGRADER_NAME) && cU.needsPull(role, boosted, spawn, flag) && !cU.liveRunner(currentCreeps))
-            return
+        if((role == cN.REMOTE_MINER_NAME || role == cN.UPGRADER_NAME) && !cU.liveRunner(currentCreeps) && !cU.runnerQueued(spawn) && cU.needsPull(role, boosted, spawn, flag))
+            cU.queueRecoveryRunner(spawn, false)
         if(role == cN.QUAD_NAME && creepsNeeded > 0){
             Log.info(`${spawn.name} spawning quad. Queued: ${queued}, OnOp: ${creepsOnOperation}, Needed: ${creepsNeeded} `)
         }
