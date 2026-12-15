@@ -32,6 +32,68 @@ export const cU = {
         return _.some(spawn.memory.sq, item => item.role == cN.RUNNER_NAME)
     },
 
+    roleQueued: function(spawn: StructureSpawn, role: cN) {
+        sq.initialize(spawn)
+        return _.some(spawn.memory.sq, item => item.role == role)
+    },
+
+    homeMinerAlive: function(creeps: Creep[], spawn: StructureSpawn) {
+        const sources = spawn.memory.sources
+        if(!sources) return false
+        return _.some(creeps, creep => {
+            if(!creep || creep.memory.role != cN.REMOTE_MINER_NAME) return false
+            const id = creep.memory.source || creep.memory.flag
+            const pos = id && sources[id]
+            return pos && pos.roomName == spawn.room.name
+        })
+    },
+
+    prepareRecovery: function(spawn: StructureSpawn, needMiner: boolean, needRunner: boolean) {
+        const budget = Math.max(spawn.room.energyAvailable, 250)
+        rU.initializeSources(spawn)
+        sq.initialize(spawn)
+        const queued = spawn.memory.sq
+        for(let i = 0; i < queued.length; i++)
+            queued[i].budget = budget
+        let home = null
+        const sources = spawn.memory.sources
+        if(sources){
+            for(const id in sources){
+                if(sources[id] && sources[id].roomName == spawn.room.name){
+                    home = id
+                    break
+                }
+            }
+        }
+        let miner = null
+        if(needMiner && home){
+            miner = _.find(queued, item => item.role == cN.REMOTE_MINER_NAME && item.flag == home)
+            if(!miner){
+                sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, home, budget)
+                miner = queued.pop()
+            }
+            if(miner){
+                miner.budget = budget
+                miner.mobile = true
+            }
+        }
+        let runner = null
+        if(needRunner){
+            runner = _.find(queued, item => item.role == cN.RUNNER_NAME)
+            if(!runner){
+                sq.schedule(spawn, cN.RUNNER_NAME, false, null, budget)
+                runner = queued.pop()
+            }
+            if(runner)
+                runner.budget = budget
+        }
+        const rest = _.filter(queued, item => item != miner && item != runner)
+        const next = []
+        if(miner) next.push(miner)
+        if(runner) next.push(runner)
+        spawn.memory.sq = next.concat(rest)
+    },
+
     queueRecoveryRunner: function(spawn: StructureSpawn, shrink: boolean) {
         const budget = Math.max(spawn.room.energyAvailable, 150)
         sq.initialize(spawn)
@@ -55,22 +117,6 @@ export const cU = {
             spawn.memory.sq.splice(index, 1)
             spawn.memory.sq.unshift(first)
         }
-    },
-
-    queueHomeMiner: function(spawn: StructureSpawn) {
-        sq.initialize(spawn)
-        if(_.some(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME)) return
-        const sources = spawn.memory.sources
-        if(!sources) return
-        let home = null
-        for(const id in sources){
-            if(sources[id] && sources[id].roomName == spawn.room.name){
-                home = id
-                break
-            }
-        }
-        if(!home) return
-        sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, home)
     },
 
     freeStuckStatic: function(creep: Creep) {
