@@ -361,10 +361,7 @@ function updateMiner(creeps: Creep[], rcl8: boolean, memory: SpawnMemory, spawn:
     if (spawn.memory.towersActive || (Game.cpu.bucket < bucketThreshold && rcl8) || Game.time < 100) {
         return
     }
-    const homeStarving = spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] < settings.energy.repair
     for(const sourceId in memory.sources){
-        const sourceInfo = memory.sources[sourceId]
-        if(homeStarving && sourceInfo.roomName && sourceInfo.roomName != spawn.room.name) continue
         cU.scheduleIfNeeded(cN.REMOTE_MINER_NAME, 1, false, spawn, creeps, sourceId)
     }     
 }
@@ -445,20 +442,8 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         const upgradeStruct = link.getUpgradeLink(room)
         const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
         let upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
-        if(room.storage && rcl < 8 && upgraderSpots > 0){
-            const reserve = settings.energy.repair
-            const energy = bank.store[RESOURCE_ENERGY]
-            if(upgradersNeeded < 1 && (energy > 0 || upgradeEnergy > 0))
-                upgradersNeeded = 1
-            if(energy > reserve){
-                const parts = types.getRecipe(cN.UPGRADER_NAME, room.energyCapacityAvailable, room).length || 1
-                const bySpawn = Math.max(1, Math.floor(CREEP_LIFE_TIME / (parts * CREEP_SPAWN_TIME) / 4))
-                const ratio = Math.min(1, (energy - reserve) / 30000)
-                const extra = Math.ceil(upgraderSpots * ratio)
-                const roomForMore = Math.max(0, Math.min(upgraderSpots, bySpawn) - Math.max(upgradersNeeded, 0))
-                upgradersNeeded = Math.min(upgraderSpots, Math.max(upgradersNeeded, 0) + Math.min(extra, roomForMore))
-            }
-        }
+        if(room.storage && upgraderSpots > 0 && upgradersNeeded < 1 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0))
+            upgradersNeeded = 1
         cU.scheduleIfNeeded(cN.UPGRADER_NAME, upgradersNeeded, rcl >= 6, Game.spawns[city], creeps)
         if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2){
             cU.scheduleIfNeeded(cN.UPGRADER_NAME, 1, rcl >= 6, Game.spawns[city], creeps)
@@ -770,8 +755,7 @@ function updateRemotes(city: string, myCreeps: Creep[]){
                     && (!controller.reservation 
                         || controller.reservation.ticksToEnd < 2000 
                         || controller.reservation.username != settings.username)){
-                    if(!(spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] < settings.energy.repair))
-                        cU.scheduleIfNeeded(cN.RESERVER_NAME, 1, false, spawn, myCreeps, remotes[i], 100)
+                    cU.scheduleIfNeeded(cN.RESERVER_NAME, 1, false, spawn, myCreeps, remotes[i], 100)
                 }
             }
             if(defcon == 2){

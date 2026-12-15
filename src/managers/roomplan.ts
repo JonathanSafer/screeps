@@ -221,8 +221,7 @@ const p = {
         if(!spawn) return null
         const memory = spawn.memory
         const spawnFreeTime = memory.spawnAvailability
-        if(spawnFreeTime < settings.spawnFreeTime + settings.spawnFreeTimeBuffer) return null
-        if(spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] < settings.energy.repair) return null
+        if(spawnFreeTime < settings.spawnFreeTime) return null
         let distance = 1
         const roomCoords = u.roomNameToPos(city.name)
         while(!remote){
@@ -235,10 +234,6 @@ const p = {
                         continue
                     const roomPos = [roomCoords[0] + i, roomCoords[1] + j]
                     const roomName = u.roomPosToName(roomPos)
-                    if(Memory.remoteCooldown && Memory.remoteCooldown[roomName]){
-                        if(Memory.remoteCooldown[roomName] > Game.time) continue
-                        delete Memory.remoteCooldown[roomName]
-                    }
                     const score = p.scoreRemoteRoom(roomName, spawn)
                     //lower score is better
                     if(score > 0 && (!remote || score < remote.score))
@@ -335,8 +330,6 @@ const p = {
 
     removeRemote: function(roomName, room){
         delete Memory.remotes[roomName]
-        if(!Memory.remoteCooldown) Memory.remoteCooldown = {}
-        Memory.remoteCooldown[roomName] = Game.time + 15000
         const memory = Memory.spawns[room + "0"]
         for(const sourceId in memory.sources){
             if(memory.sources[sourceId].roomName == roomName)
