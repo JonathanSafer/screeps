@@ -32,7 +32,7 @@ const m = {
             && ccache.lastPos.isEqualTo(creep.pos) 
             && ccache.lastMove 
             && ccache.lastMove == Game.time - 1)
-        //if everything is good to go, MBP. An empty path throws in xxscreeps, so rebuild instead.
+        //if everything is good to go, MBP
         if(pathVerified && routeVerified && !moveFailed && ccache.path && ccache.path.length){ 
             //check for portals
             if(!ccache.lastPos || ccache.lastPos.roomName == creep.pos.roomName

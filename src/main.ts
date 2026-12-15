@@ -40,8 +40,6 @@ profiler.enable()
 export function loop() {
     "use strict"
     profiler.wrap(function () {
-        // Module top-level runs once on xxscreeps. Repeat the guarded settings init each tick
-        // so a Memory wipe does not leave Memory.settings unset.
         settings.initMemorySettings()
         RawMemory.setActiveSegments([])
         global.Tmp = {}

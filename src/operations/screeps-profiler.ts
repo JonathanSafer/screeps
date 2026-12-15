@@ -291,8 +291,6 @@ const Profiler = {
     },
 
     isProfiling() {
-        // Wrapped prototypes run while xxscreeps is building Game, and again while it
-        // stringifies Memory after clearing Game. Skip until Game is actually there.
         if (typeof Game === "undefined" || !enabled || !Memory.profiler) {
             return false
         }

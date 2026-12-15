@@ -95,7 +95,6 @@ const settings = {
     //Data
     backupTime: 52, //backupTime * statTime = backup interval
 
-    // Fills Memory.settings only when it is missing. Called again from loop.
     initMemorySettings: function() {
         if (!Memory.settings) {
             Memory.settings = {
@@ -115,7 +114,6 @@ if(!Game.shard.name.includes("shard") || Game.shard.name == "shardSeason"){
     settings.civBoosts = ["XLH2O", "XGH2O"]
 }
 
-// Safe on every evaluation. A missing object is filled in; an existing one is left alone.
 settings.initMemorySettings()
 
 export = settings
