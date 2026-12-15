@@ -169,8 +169,8 @@ function profileObjectFunctions(object, label) {
 function profileFunction(fn, functionName) {
     const fnName = functionName || fn.name
     if (!fnName) {
-        Log.info("Couldn't find a function name for - "+ fn)
-        Log.info("Will not profile this function.")
+        if (DEBUG) Log.debug(() => "Couldn't find a function name for - " + fn)
+        if (DEBUG) Log.debug("Will not profile this function.")
         return fn
     }
 

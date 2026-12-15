@@ -1,4 +1,5 @@
 const _ = require("lodash")
+global.DEBUG = false
 
 // Import constants
 var path = require("path")

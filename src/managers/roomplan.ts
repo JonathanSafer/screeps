@@ -183,7 +183,7 @@ const p = {
             }
         }
         if(!expoRoomName){
-            Log.info("No valid rooms in range for expansion")
+            if (DEBUG) Log.debug("No valid rooms in range for expansion")
             return
         }
         const expoRoom = Cache.roomData[expoRoomName]
@@ -193,7 +193,7 @@ const p = {
 
     searchForRemote: function(cities){
         let remote = null
-        Log.info("Searching for new remotes")
+        if (DEBUG) Log.debug("Searching for new remotes")
         if(!Memory.remotes) Memory.remotes = {}
         for(const city of cities){
             const result = p.findBestRemote(city)
@@ -204,7 +204,7 @@ const p = {
             p.addRemote(remote.roomName, remote.homeName)
             Log.info(`Remote ${remote.roomName} added to ${remote.homeName}`)
         } else {
-            Log.info("No valid remotes found")
+            if (DEBUG) Log.debug("No valid remotes found")
         }
     },
 
@@ -252,7 +252,7 @@ const p = {
             const resourcesNeeded = p.calcSpawnTimeNeeded(remote.roomName, spawn)
             const spawnTimeNeeded = resourcesNeeded.time
             const profitMargin = resourcesNeeded.profit
-            Log.info(`Remote ${remote.roomName}: profit: ${profitMargin}, spawn time: ${spawnTimeNeeded}, e/spawn: ${profitMargin/spawnTimeNeeded}`)
+            if (DEBUG) Log.debug(() => `Remote ${remote.roomName}: profit: ${profitMargin}, spawn time: ${spawnTimeNeeded}, e/spawn: ${profitMargin/spawnTimeNeeded}`)
             if(spawnFreeTime - spawnTimeNeeded < settings.spawnFreeTime || profitMargin < 3)
                 return null
         }
@@ -328,7 +328,7 @@ const p = {
             p.removeRemote(remote.roomName, remote.homeName)
             Log.info(`Remote ${remote.roomName} removed from ${remote.homeName}`)
         } else {
-            Log.info("No remotes to remove")
+            if (DEBUG) Log.debug("No remotes to remove")
         }
     },
 
@@ -711,7 +711,7 @@ const p = {
             spawn.memory.upgradeLinkPos = location
             p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(Math.floor(location/50), location%50, room.name))
         } else {
-            Log.info(`No link placement for controller in ${room.name}`)
+            if (DEBUG) Log.debug(() => `No link placement for controller in ${room.name}`)
         }
     },
 
@@ -758,7 +758,7 @@ const p = {
                 spawn.memory.sources[source.id][STRUCTURE_LINK + "Pos"] = location
                 p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(Math.floor(location/50), location%50, room.name))
             } else {
-                Log.info(`No link placement for source at ${source.pos}`)
+                if (DEBUG) Log.debug(() => `No link placement for source at ${source.pos}`)
             }
         }
     },
