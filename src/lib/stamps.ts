@@ -3,8 +3,7 @@ import { distanceTransform } from "./distanceTransform"
 
 const OFFSET_X = template.offset.x
 const OFFSET_Y = template.offset.y
-const CENTER_X = template.centerOffset.x
-const CENTER_Y = template.centerOffset.y
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
 
 interface Tile { x: number, y: number }
 interface Piece extends Tile { type: string }
@@ -76,26 +75,70 @@ function occupy(anchor: Tile, group: Piece[], placed: Placed, used: Set<number>)
     }
 }
 
-function scoreAnchor(anchor: Tile, dist: Uint16Array, controller: Tile, sources: Tile[]) {
-    const x = anchor.x + CENTER_X
-    const y = anchor.y + CENTER_Y
-    const open = dist[key(x, y)] || 0
-    let sourceDistance = 0
-    for (const source of sources) {
-        sourceDistance += Math.max(Math.abs(source.x - x), Math.abs(source.y - y))
+function walkDistance(isOpen: (x: number, y: number) => boolean, origin: Tile) {
+    const dist = new Int16Array(2500)
+    dist.fill(-1)
+    const queue: number[] = []
+    const push = (x: number, y: number, distance: number) => {
+        if (!openTile(isOpen, x, y)) return
+        const index = key(x, y)
+        if (dist[index] !== -1) return
+        dist[index] = distance
+        queue.push(index)
     }
-    const controllerDistance = Math.max(Math.abs(controller.x - x), Math.abs(controller.y - y))
-    return open * 1000 - controllerDistance * 8 - sourceDistance
+    if (openTile(isOpen, origin.x, origin.y)) push(origin.x, origin.y, 0)
+    else {
+        for (const [dx, dy] of STEPS) push(origin.x + dx, origin.y + dy, 0)
+    }
+    let read = 0
+    while (read < queue.length) {
+        const index = queue[read++]
+        const x = index % 50
+        const y = Math.floor(index / 50)
+        const next = dist[index] + 1
+        for (const [dx, dy] of STEPS) {
+            const nx = x + dx
+            const ny = y + dy
+            if (dx && dy && !openTile(isOpen, x + dx, y) && !openTile(isOpen, x, y + dy)) continue
+            if (!openTile(isOpen, nx, ny)) continue
+            const nIndex = key(nx, ny)
+            if (dist[nIndex] !== -1) continue
+            dist[nIndex] = next
+            queue.push(nIndex)
+        }
+    }
+    return dist
 }
 
-function bestAnchor(group: Piece[], isOpen: (x: number, y: number) => boolean, used: Set<number>, dist: Uint16Array, controller: Tile, sources: Tile[]) {
+function walked(field: Int16Array, x: number, y: number) {
+    if (x <= 0 || y <= 0 || x >= 49 || y >= 49) return 250
+    const distance = field[key(x, y)]
+    return distance < 0 ? 250 : distance
+}
+
+function travelCost(anchor: Tile, sourceFields: Int16Array[], controllerField: Int16Array) {
+    const x = anchor.x + spawns[0].x
+    const y = anchor.y + spawns[0].y
+    let travel = walked(controllerField, x, y) * 2
+    for (const field of sourceFields) travel += walked(field, x, y) * 3
+    return travel
+}
+
+function scoreAnchor(anchor: Tile, openDist: Uint16Array, sourceFields: Int16Array[], controllerField: Int16Array) {
+    const x = anchor.x + spawns[0].x
+    const y = anchor.y + spawns[0].y
+    const open = (x > 0 && y > 0 && x < 49 && y < 49) ? (openDist[key(x, y)] || 0) : 0
+    return open - travelCost(anchor, sourceFields, controllerField) * 20
+}
+
+function bestAnchor(group: Piece[], isOpen: (x: number, y: number) => boolean, used: Set<number>, openDist: Uint16Array, sourceFields: Int16Array[], controllerField: Int16Array) {
     let best = null
     let bestScore = -Infinity
     for (let y = 1; y < 49; y++) {
         for (let x = 1; x < 49; x++) {
             const anchor = { x, y }
             if (!fits(anchor, group, isOpen, used)) continue
-            const score = scoreAnchor(anchor, dist, controller, sources)
+            const score = scoreAnchor(anchor, openDist, sourceFields, controllerField)
             if (score > bestScore) {
                 best = anchor
                 bestScore = score
@@ -203,16 +246,34 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
         else if (fits(anchor, core, isOpen, empty)) lockedCore = anchor
         else open = (x, y) => isOpen(x, y) && Math.max(Math.abs(x - fixedSpawn.x), Math.abs(y - fixedSpawn.y)) > 1
     }
+    const terrainOpen = open
+    open = (x, y) => terrainOpen(x, y) && x >= 4 && y >= 4 && x <= 45 && y <= 45
     const dist = distanceTransform(open)
     const used = new Set<number>()
     const placed: Placed = {}
-    const fullAnchor = lockedFull || (lockedCore ? null : bestAnchor(structures, open, used, dist, controller, sources))
+    let sourceFields: Int16Array[] = null
+    let controllerField: Int16Array = null
+    const travel = () => {
+        if (!sourceFields) {
+            sourceFields = sources.map(source => walkDistance(open, source))
+            controllerField = walkDistance(open, controller)
+        }
+        return { sourceFields, controllerField }
+    }
+    const fields = () => travel()
+    let fullAnchor = lockedFull || (lockedCore ? null : bestAnchor(structures, open, used, dist, fields().sourceFields, fields().controllerField))
+    const coreCandidate = lockedCore || (lockedFull ? null : bestAnchor(core, open, used, dist, fields().sourceFields, fields().controllerField))
+    if (fullAnchor && coreCandidate && !lockedFull && !lockedCore) {
+        const fullTravel = travelCost(fullAnchor, fields().sourceFields, fields().controllerField)
+        const coreTravel = travelCost(coreCandidate, fields().sourceFields, fields().controllerField)
+        if (fullTravel > coreTravel + 12) fullAnchor = null
+    }
     if (fullAnchor) {
         occupy(fullAnchor, structures, placed, used)
         occupy(fullAnchor, roads, placed, used)
         return { anchor: fullAnchor, buildings: placed, mode: "full" as const, counts: counts(placed) }
     }
-    const coreAnchor = lockedCore || bestAnchor(core, open, used, dist, controller, sources)
+    const coreAnchor = coreCandidate
     if (!coreAnchor) return null
     occupy(coreAnchor, core, placed, used)
     placeRoads(core, coreAnchor.x, coreAnchor.y, open, placed, used)
