@@ -37,6 +37,7 @@ const towers = pieces.filter(piece => piece.type === "tower")
 const extensions = pieces.filter(piece => piece.type === "extension" && !bySpawn(piece))
 const roads = pieces.filter(piece => piece.type === "road")
 const structures = pieces.filter(piece => piece.type !== "road")
+const EDGE = 6
 
 function bySpawn(piece: Piece) {
     for (const spawn of spawns) {
@@ -408,7 +409,7 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     const terrainOpen = isOpen
     const container = upgradeContainer(controller, terrainOpen)
     const reserve = reserveAround(controller, container, terrainOpen)
-    const aroundBase = (x: number, y: number) => terrainOpen(x, y) && x >= 4 && y >= 4 && x <= 45 && y <= 45 && !reserve.has(key(x, y))
+    const aroundBase = (x: number, y: number) => terrainOpen(x, y) && x >= EDGE && y >= EDGE && x <= 49 - EDGE && y <= 49 - EDGE && !reserve.has(key(x, y))
     let lockedFull = null
     let lockedCore = null
     if (fixedSpawn) {
@@ -434,7 +435,11 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     }
     const fields = () => travel()
     let fullAnchor = lockedFull || (lockedCore ? null : bestAnchor(structures, open, used, dist, fields().sourceFields, fields().controllerField, nearFixed))
-    const coreCandidate = lockedCore || (lockedFull ? null : bestAnchor(core, open, used, dist, fields().sourceFields, fields().controllerField, nearFixed))
+    let coreCandidate = lockedCore || (lockedFull ? null : bestAnchor(core, open, used, dist, fields().sourceFields, fields().controllerField, nearFixed))
+    if (nearFixed && !fullAnchor && !coreCandidate) {
+        fullAnchor = bestAnchor(structures, open, used, dist, fields().sourceFields, fields().controllerField)
+        coreCandidate = bestAnchor(core, open, used, dist, fields().sourceFields, fields().controllerField)
+    }
     if (fullAnchor && coreCandidate && !lockedFull && !lockedCore) {
         const fullTravel = travelCost(fullAnchor, fields().sourceFields, fields().controllerField)
         const coreTravel = travelCost(coreCandidate, fields().sourceFields, fields().controllerField)
