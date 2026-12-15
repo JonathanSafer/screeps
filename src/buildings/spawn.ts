@@ -61,10 +61,7 @@ const centralSpawn = {
             return
     
         if (emergency || Game.time % checkTime == 0 && extensions >= 1) {
-            if (_.filter(creeps, creep => creep.memory.role == rR.name).length < 1){
-                cU.queueRecoveryRunner(Game.spawns[city], _.filter(creeps, creep => creep.memory.role == rM.name).length < 1)
-            }
-            if (_.filter(creeps, creep => creep.memory.role == rM.name).length < 1 && memory[rM.name] > 0 && cU.liveRunner(creeps)){
+            if (_.filter(creeps, creep => creep.memory.role == rM.name).length < 1 && memory[rM.name] > 0){
                 Log.info(`Making Emergency Miner in ${city}`)
                 centralSpawn.makeNextCreep(rM, city, true)
             }
@@ -75,7 +72,7 @@ const centralSpawn = {
             }
     
             // TODO disable if links are present (not rcl8!! links may be missing for rcl8)
-            if ((emergency || !rcl8) && _.filter(creeps, creep => creep.memory.role == rR.name).length < 1) {
+            if ((emergency || !rcl8) && _.filter(creeps, creep => creep.memory.role == rR.name).length < 1 && memory[rR.name] > 0) {
                 Log.info(`Making Emergency Runner in ${city}`)
                 centralSpawn.makeNextCreep(rR, city, true)
             }
