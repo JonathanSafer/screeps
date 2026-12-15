@@ -9,7 +9,7 @@ describe("runner bucket chain", function () {
     beforeEach(function() {
         Game.reset()
         Memory.reset()
-        Cache.reset()
+        global.Cache = {}
         Game.time = 42
         room = new Room("W7N7")
     })
