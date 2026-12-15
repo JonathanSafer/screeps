@@ -28,18 +28,22 @@ function queueWalkingMiners(spawn: StructureSpawn, creeps: Creep[]){
         if(!sources[id] || sources[id].roomName != spawn.room.name) continue
         if(_.some(list, c => c.memory.role == cN.REMOTE_MINER_NAME && (c.memory.source == id || c.memory.flag == id)))
             continue
-        let queued = _.find(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME && item.flag == id)
-        if(!queued){
-            sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, id, budget)
-            queued = spawn.memory.sq.pop()
+        const queued = _.find(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME && item.flag == id)
+        const normal = types.getRecipe(cN.REMOTE_MINER_NAME, spawn.room.energyCapacityAvailable, spawn.room, 0, id)
+        const affordable = types.cost(normal) > 0 && types.cost(normal) <= spawn.room.energyAvailable
+        if(queued){
+            if(queued.mobile && affordable){
+                delete queued.mobile
+                queued.budget = null
+            }
+            continue
         }
-        queued.budget = budget
-        queued.mobile = true
-        const index = spawn.memory.sq.indexOf(queued)
-        if(index > 0)
-            spawn.memory.sq.splice(index, 1)
-        if(index != 0)
-            spawn.memory.sq.unshift(queued)
+        if(affordable) continue
+        sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, id, budget)
+        const walker = spawn.memory.sq.pop()
+        walker.mobile = true
+        walker.budget = budget
+        spawn.memory.sq.unshift(walker)
     }
 }
 

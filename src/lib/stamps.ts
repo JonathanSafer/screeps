@@ -34,7 +34,6 @@ const coreTypes = { spawn: 1, storage: 1, terminal: 1, link: 1, powerSpawn: 1, n
 const core = pieces.filter(piece => coreTypes[piece.type] || (piece.type === "extension" && bySpawn(piece)))
 const labs = pieces.filter(piece => piece.type === "lab")
 const towers = pieces.filter(piece => piece.type === "tower")
-const extensions = pieces.filter(piece => piece.type === "extension" && !bySpawn(piece))
 const roads = pieces.filter(piece => piece.type === "road")
 const structures = pieces.filter(piece => piece.type !== "road")
 const EDGE = 6
@@ -426,6 +425,161 @@ function nearestOpen(origin: Tile, isOpen: (x: number, y: number) => boolean, us
     return best
 }
 
+const ORTHO = STEPS.slice(0, 4)
+
+function extensionBlocked(placed: Placed) {
+    const blocked = new Set<number>()
+    for (const type of Object.keys(placed)) {
+        if (type === "road") continue
+        for (const tile of placed[type] || []) blocked.add(key(tile.x, tile.y))
+    }
+    return blocked
+}
+
+function floodFrom(terrainOpen: (x: number, y: number) => boolean, blocked: Set<number>, origins: Tile[]) {
+    const walk = (x: number, y: number) => openTile(terrainOpen, x, y) && !blocked.has(key(x, y))
+    const dist = new Int16Array(2500)
+    dist.fill(-1)
+    const queue: number[] = []
+    const push = (x: number, y: number, distance: number) => {
+        if (!walk(x, y)) return
+        const index = key(x, y)
+        if (dist[index] !== -1) return
+        dist[index] = distance
+        queue.push(index)
+    }
+    for (const origin of origins) {
+        for (const [dx, dy] of STEPS) push(origin.x + dx, origin.y + dy, 0)
+    }
+    let read = 0
+    while (read < queue.length) {
+        const index = queue[read++]
+        const x = index % 50
+        const y = Math.floor(index / 50)
+        const next = dist[index] + 1
+        for (const [dx, dy] of STEPS) {
+            if (dx && dy && !walk(x + dx, y) && !walk(x, y + dy)) continue
+            push(x + dx, y + dy, next)
+        }
+    }
+    return { dist, walk }
+}
+
+function standDistance(tile: Tile, dist: Int16Array, walk: (x: number, y: number) => boolean) {
+    let best = -1
+    for (const [dx, dy] of STEPS) {
+        const x = tile.x + dx
+        const y = tile.y + dy
+        if (!walk(x, y)) continue
+        const distance = dist[key(x, y)]
+        if (distance < 0) continue
+        if (best < 0 || distance < best) best = distance
+    }
+    return best
+}
+
+function stripExtensions(placed: Placed, used: Set<number>) {
+    if (!placed.extension) return
+    for (const tile of placed.extension) used.delete(key(tile.x, tile.y))
+    placed.extension = []
+}
+
+function layExtensionClovers(placed: Placed, used: Set<number>, terrainOpen: (x: number, y: number) => boolean, aroundBase: (x: number, y: number) => boolean) {
+    stripExtensions(placed, used)
+    const origins = [placed.storage && placed.storage[0], placed.spawn && placed.spawn[0]].filter(Boolean)
+    const storage = origins[0]
+    for (let guard = 0; guard < 40 && placed.extension.length < REQUIRED.extension; guard++) {
+        const blocked = extensionBlocked(placed)
+        const { dist, walk } = floodFrom(terrainOpen, blocked, origins)
+        let best = null
+        for (let y = 1; y < 49; y++) {
+            for (let x = 1; x < 49; x++) {
+                if (!aroundBase(x, y) || used.has(key(x, y))) continue
+                let entrance = null
+                let entranceDist = 9999
+                const spots = []
+                for (const [dx, dy] of ORTHO) {
+                    const nx = x + dx
+                    const ny = y + dy
+                    if (walk(nx, ny)) {
+                        const distance = dist[key(nx, ny)]
+                        if (distance >= 0 && distance < entranceDist) {
+                            entrance = { x: nx, y: ny }
+                            entranceDist = distance
+                        }
+                    }
+                    if (aroundBase(nx, ny) && !used.has(key(nx, ny)) && spawnStaysOpen(placed, terrainOpen, { x: nx, y: ny }))
+                        spots.push({ x: nx, y: ny })
+                }
+                if (!entrance) continue
+                const room = REQUIRED.extension - placed.extension.length
+                const ext = spots.filter(spot => spot.x !== entrance.x || spot.y !== entrance.y).slice(0, Math.min(3, room))
+                if (!ext.length) continue
+                if (!best || ext.length > best.ext.length || (ext.length === best.ext.length && entranceDist < best.dist))
+                    best = { x, y, entrance, ext, dist: entranceDist }
+            }
+        }
+        if (!best) break
+        addTile(placed, "road", { x: best.x, y: best.y }, used)
+        if (!used.has(key(best.entrance.x, best.entrance.y)))
+            addTile(placed, "road", best.entrance, used)
+        for (const tile of best.ext) addTile(placed, "extension", tile, used)
+    }
+    for (let guard = 0; placed.extension.length < REQUIRED.extension && guard < REQUIRED.extension; guard++) {
+        const blocked = extensionBlocked(placed)
+        const { dist, walk } = floodFrom(terrainOpen, blocked, origins)
+        let best = null
+        let bestDist = 9999
+        for (let y = 1; y < 49; y++) {
+            for (let x = 1; x < 49; x++) {
+                if (!aroundBase(x, y) || used.has(key(x, y))) continue
+                if (!spawnStaysOpen(placed, terrainOpen, { x, y })) continue
+                const distance = standDistance({ x, y }, dist, walk)
+                if (distance < 0 || distance >= bestDist) continue
+                let held = false
+                for (const [dx, dy] of STEPS) {
+                    const nx = x + dx
+                    const ny = y + dy
+                    if (!walk(nx, ny) || dist[key(nx, ny)] < 0) continue
+                    if (dist[key(nx, ny)] === 0) {
+                        held = true
+                        break
+                    }
+                    for (const [sx, sy] of STEPS) {
+                        if (nx + sx === x && ny + sy === y) continue
+                        const prev = dist[key(nx + sx, ny + sy)]
+                        if (walk(nx + sx, ny + sy) && prev >= 0 && prev < dist[key(nx, ny)]) {
+                            held = true
+                            break
+                        }
+                    }
+                    if (held) break
+                }
+                if (!held) continue
+                best = { x, y }
+                bestDist = distance
+            }
+        }
+        if (!best) return false
+        addTile(placed, "extension", best, used)
+    }
+    const blocked = extensionBlocked(placed)
+    const storageField = floodFrom(terrainOpen, blocked, storage ? [storage] : origins)
+    const spawnField = floodFrom(terrainOpen, blocked, placed.spawn && placed.spawn[0] ? [placed.spawn[0]] : origins)
+    const rank = (tile: Tile) => {
+        const fromStorage = standDistance(tile, storageField.dist, storageField.walk)
+        if (fromStorage >= 0) return fromStorage
+        const fromSpawn = standDistance(tile, spawnField.dist, spawnField.walk)
+        return fromSpawn >= 0 ? fromSpawn : 9999
+    }
+    placed.extension.sort((a, b) => rank(a) - rank(b) || a.y - b.y || a.x - b.x)
+    for (const tile of placed.extension) {
+        if (standDistance(tile, storageField.dist, storageField.walk) < 0 && standDistance(tile, spawnField.dist, spawnField.walk) < 0)
+            return false
+    }
+    return placed.extension.length >= REQUIRED.extension
+}
+
 function addTile(placed: Placed, type: string, tile: Tile, used: Set<number>) {
     used.add(key(tile.x, tile.y))
     if (!placed[type]) placed[type] = []
@@ -502,6 +656,7 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
         occupy(fullAnchor, structures, placed, used)
         occupy(fullAnchor, roads, placed, used)
         if (container) linkOutside(placed, used, roadBlock, reserve, container, sources, terrainOpen)
+        if (!layExtensionClovers(placed, used, terrainOpen, open)) return null
         return { anchor: fullAnchor, buildings: placed, mode: "full" as const, counts: counts(placed), upgrade: container }
     }
     const coreAnchor = coreCandidate
@@ -509,18 +664,7 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     occupy(coreAnchor, core, placed, used)
     placeRoads(core, coreAnchor.x, coreAnchor.y, open, placed, used)
     if (container) linkOutside(placed, used, roadBlock, reserve, container, sources, terrainOpen)
-    const extensionBlock = placeShape(extensions, placed.storage[0], open, used)
-    if (extensionBlock && extensionBlock.distance <= 12) {
-        for (const tile of extensionBlock.tiles) addTile(placed, "extension", tile, used)
-        placeRoads(extensions, extensionBlock.dx, extensionBlock.dy, open, placed, used)
-    } else {
-        const storage = placed.storage[0]
-        for (let i = placed.extension.length; i < REQUIRED.extension; i++) {
-            const tile = nearestOpen(storage, open, used, 48, placed, terrainOpen)
-            if (!tile) return null
-            addTile(placed, "extension", tile, used)
-        }
-    }
+    if (!layExtensionClovers(placed, used, terrainOpen, open)) return null
     const labBlock = placeShape(labs, placed.storage[0], open, used)
     if (labBlock && labBlock.distance <= 12) {
         for (const tile of labBlock.tiles) addTile(placed, "lab", tile, used)
