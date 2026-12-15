@@ -192,6 +192,8 @@ function minerBody(energyAvailable: number, rcl: number, room: Room, flag: Id<So
     }
     const maxWorks = pc && roomType == roomU.miningRoomType.LOCAL ? 25 : roomType == roomU.miningRoomType.SK ? 10 : 6
     works = Math.min(works, maxWorks)
+    if (works < 1)
+        works = 1
     const energyAfterWorks = energyAvailable - works * BODYPART_COST[WORK]
     const moves = rcl >= 6 ? Math.floor(Math.min(Math.ceil(works / 2), Math.max(0, energyAfterWorks / BODYPART_COST[MOVE]))) : 0
     const energyAfterMoves = energyAfterWorks - moves * BODYPART_COST[MOVE]
@@ -216,6 +218,8 @@ function upgraderBody(energyAvailable, rcl, room) {
         if (controller.progressTotal - controller.progress > 40000) {
             //make a static upgrader
             const carries = rcl == 7 ? 2 : 1
+            if (energyAvailable < BODYPART_COST[CARRY] * carries)
+                return []
             const works = Math.min(Math.floor((energyAvailable - (BODYPART_COST[CARRY] * carries)) / BODYPART_COST[WORK]), MAX_CREEP_SIZE - carries)
             return body([works, carries], [WORK, CARRY])
         }
