@@ -442,20 +442,19 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         const upgradeStruct = link.getUpgradeLink(room)
         const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
         let upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
-        if(room.storage && rcl < 8){
+        if(room.storage && rcl < 8 && upgraderSpots > 0){
             const reserve = settings.energy.repair
             const energy = bank.store[RESOURCE_ENERGY]
-            if(energy <= reserve){
-                upgradersNeeded = upgradeEnergy > 0 && upgraderSpots > 0 ? 1 : 0
-            } else if(upgraderSpots > 0){
+            if(upgradersNeeded < 1 && (energy > 0 || upgradeEnergy > 0))
+                upgradersNeeded = 1
+            if(energy > reserve){
                 const parts = types.getRecipe(cN.UPGRADER_NAME, room.energyCapacityAvailable, room).length || 1
                 const bySpawn = Math.max(1, Math.floor(CREEP_LIFE_TIME / (parts * CREEP_SPAWN_TIME) / 4))
                 const ratio = Math.min(1, (energy - reserve) / 30000)
-                const bySurplus = Math.max(1, Math.ceil(upgraderSpots * ratio))
-                upgradersNeeded = Math.min(upgraderSpots, bySpawn, bySurplus)
+                const extra = Math.ceil(upgraderSpots * ratio)
+                const roomForMore = Math.max(0, Math.min(upgraderSpots, bySpawn) - Math.max(upgradersNeeded, 0))
+                upgradersNeeded = Math.min(upgraderSpots, Math.max(upgradersNeeded, 0) + Math.min(extra, roomForMore))
             }
-        } else if(upgradersNeeded < 1 && upgraderSpots > 0 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0)){
-            upgradersNeeded = 1
         }
         cU.scheduleIfNeeded(cN.UPGRADER_NAME, upgradersNeeded, rcl >= 6, Game.spawns[city], creeps)
         if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2){
