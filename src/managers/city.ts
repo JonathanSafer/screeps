@@ -474,7 +474,8 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
             }
         }
         if(capacity < CONTAINER_CAPACITY){
-            if(!builders)
+            // A queued builder is not building. Don't hold GCL for one that isn't out.
+            if(!_.some(creeps, c => c.memory.role == cN.BUILDER_NAME))
                 cU.scheduleIfNeeded(cN.UPGRADER_NAME,1, false, Game.spawns[city], creeps)
             return
         }
@@ -569,7 +570,7 @@ function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
             const wallHeight = early ? settings.wallHeight[Math.min(rcl - 1, 3)] : settings.wallHeight[rcl - 1] *  spawn.memory.wallMultiplier
             // Decay of a few thousand hits should not keep a crew on the payroll.
             const hire = early ? minHits < wallHeight - 5000 : (minHits < wallHeight || defenseMode)
-            if(hire){
+            if(hire && totalSites == 0){
                 cU.scheduleIfNeeded(cN.BUILDER_NAME, early ? 1 : 3, rcl >= 6, spawn, creeps)
                 return
             }

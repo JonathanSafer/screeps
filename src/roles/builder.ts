@@ -130,8 +130,11 @@ const rB = {
                 creep.memory.repair = minWall.id
                 return
             }
-            if(!Game.spawns[creep.memory.city].room.find(FIND_MY_CONSTRUCTION_SITES).length)
+            const home = Game.spawns[creep.memory.city].room
+            if(home.storage && !home.find(FIND_MY_CONSTRUCTION_SITES).length){
+                creep.memory.upkeep = true
                 creep.memory.role = cN.UPGRADER_NAME
+            }
         }
         return
     },

@@ -179,6 +179,7 @@ declare global {
         sourcePos?: RoomPosition
         tug?: boolean
         juicer?: boolean
+        upkeep?: boolean
     }
     interface PowerCreepMemory { 
         state?: number

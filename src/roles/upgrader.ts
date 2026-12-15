@@ -3,6 +3,7 @@ import linkLib = require("../buildings/link")
 import motion = require("../lib/motion")
 import { MoveStatus, cU} from "../lib/creepUtils"
 import roomU = require("../lib/roomUtils")
+import settings = require("../config/settings")
 import u = require("../lib/utils")
 import { cN, BodyType } from "../lib/creepNames"
 import { CreepActions as cA } from "../lib/boosts"
@@ -29,10 +30,33 @@ const rU = {
         }
         if(creep.store.energy <= creepCache.works * 2)
             rU.getEnergy(creep)
+        if(rU.topUp(creep)) return
         if(creep.store.energy > 0)
             actions.upgrade(creep)
         if(Game.time % 50 == 49)
             rU.checkConstruction(creep)
+    },
+
+    // A builder that became an upgrader keeps ramparts near the early cap. No extra creep.
+    topUp: function(creep: Creep){
+        if(!creep.memory.upkeep || Game.gcl.level >= settings.wallHeightGCL) return false
+        const cap = settings.wallHeight[3]
+        const floor = cap - 5000
+        let target = creep.memory.repair && Game.getObjectById(creep.memory.repair) as Structure
+        if(target && (target.structureType != STRUCTURE_RAMPART || target.hits >= cap))
+            target = null
+        if(!target && Game.time % 20 == 0){
+            const low = creep.room.find(FIND_STRUCTURES, { filter: s => s.structureType == STRUCTURE_RAMPART && s.hits < floor })
+            if(low.length) target = _.min(low, s => s.hits) as Structure
+        }
+        if(!target || target.hits >= cap){
+            creep.memory.repair = null
+            return false
+        }
+        creep.memory.repair = target.id
+        if(creep.repair(target) == ERR_NOT_IN_RANGE)
+            motion.newMove(creep, target.pos, 3)
+        return true
     },
 
     checkConstruction: function(creep){
