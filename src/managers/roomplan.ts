@@ -54,6 +54,18 @@ const p = {
         return !(terrain.get(x, y) & TERRAIN_MASK_WALL)
     },
 
+    myUsername: function(){
+        for(const name in Game.spawns){
+            const spawn = Game.spawns[name]
+            if(spawn && spawn.owner && spawn.owner.username) return spawn.owner.username
+        }
+        for(const name in Game.rooms){
+            const controller = Game.rooms[name].controller
+            if(controller && controller.my && controller.owner && controller.owner.username) return controller.owner.username
+        }
+        return ""
+    },
+
     makeStampPlan: function(room: Room){
         const terrain = Game.map.getRoomTerrain(room.name)
         const sources = room.find(FIND_SOURCES)
@@ -422,21 +434,31 @@ const p = {
             if(!room.controller || !room.controller.my){
                 continue
             }
-            if (!room.memory.plan && Game.spawns[roomName + "0"]) {
-                if(Game.cpu.bucket < settings.bucket.colony) continue
-                const plan = p.makeStampPlan(room)
-                if(!plan) continue
-                room.memory.plan = plan
-            }
             const planFlag = Memory.flags.plan
-            if(planFlag && planFlag.roomName == roomName && room.controller.owner && room.controller.owner.username == "Yoner"){
-                room.memory.plan = {}
-                room.memory.plan.x = planFlag.x
-                room.memory.plan.y = planFlag.y
-                delete Memory.flags.plan
-                p.clearAllStructures(room)
+            const flagHere = planFlag && planFlag.roomName == roomName && room.controller.owner
+                && room.controller.owner.username == p.myUsername()
+            const noSpawnYet = !Game.spawns[roomName + "0"] && room.find(FIND_MY_SPAWNS).length == 0
+            if(flagHere || (!room.memory.plan && (noSpawnYet || Game.spawns[roomName + "0"]))){
+                if(Game.cpu.bucket < settings.bucket.colony){
+                    if(!room.memory.plan) continue
+                } else if(!room.memory.plan || flagHere){
+                    const plan = p.makeStampPlan(room)
+                    if(!plan){
+                        if(!room.memory.plan) continue
+                    } else {
+                        room.memory.plan = plan
+                        if(flagHere){
+                            delete Memory.flags.plan
+                            p.clearAllStructures(room)
+                        }
+                    }
+                }
             }
             if (room.memory.plan && room.memory.plan.v === 2) {
+                const firstSpawn = room.memory.plan.buildings && room.memory.plan.buildings.spawn && room.memory.plan.buildings.spawn[0]
+                if(firstSpawn && !Game.spawns[roomName + "0"] && room.find(FIND_MY_SPAWNS).length == 0){
+                    p.buildConstructionSite(room, STRUCTURE_SPAWN, firstSpawn, roomName + "0")
+                }
                 p.buildStamp(room)
                 continue
             }
