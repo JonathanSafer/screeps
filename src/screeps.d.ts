@@ -178,6 +178,7 @@ declare global {
         role?: cN
         destination?: RoomPosition
         sourcePos?: RoomPosition
+        pullSince?: number
         tug?: boolean
         juicer?: boolean
         upkeep?: boolean

@@ -28,9 +28,10 @@ const rB = {
         const rcl = Game.spawns[creep.memory.city].room.controller.level
         
         rB.decideWhetherToBuild(creep)
+        if(rcl >= 4) rB.rampartUpkeep(creep)
         if(creep.memory.building){
             if(rB.repairRampartInRange(creep)) return
-            if(rcl >= 4 && rB.rampartUpkeep(creep)) return
+            if(creep.memory.rampart && rB.repairChosenRampart(creep)) return
             if(!rB.build(creep)){
                 if(rcl >= 4){
                     rB.repWalls(creep)
@@ -39,7 +40,7 @@ const rB = {
                 }
             }
         } else {
-            cU.getEnergy(creep)
+            rB.fetchEnergy(creep)
         }
     },
 
@@ -177,15 +178,43 @@ const rB = {
         return !!low && creep.repair(low) == OK
     },
 
+    fetchEnergy: function(creep: Creep){
+        const spawn = Game.spawns[creep.memory.city]
+        if(!spawn || creep.room.name != spawn.room.name){
+            cU.getEnergy(creep)
+            return
+        }
+        const need = creep.store.getFreeCapacity(RESOURCE_ENERGY)
+        const stores = creep.room.find(FIND_STRUCTURES, { filter: s =>
+            (s.structureType == STRUCTURE_CONTAINER || s.structureType == STRUCTURE_STORAGE) && (s as StructureContainer).store.energy > 0
+        }) as Array<StructureContainer | StructureStorage>
+        let fill: Structure = null
+        let fillDist = 99
+        let any: Structure = null
+        let anyDist = 99
+        for(const s of stores){
+            const dist = Math.max(Math.abs(creep.pos.x - s.pos.x), Math.abs(creep.pos.y - s.pos.y))
+            if(dist < anyDist){ any = s; anyDist = dist }
+            if(s.store.energy >= need && dist < fillDist){ fill = s; fillDist = dist }
+        }
+        const target = fill || any
+        if(!target){
+            cU.getEnergy(creep)
+            return
+        }
+        if(a.withdraw(creep, target) == ERR_NOT_IN_RANGE)
+            motion.newMove(creep, target.pos, 1)
+    },
+
     // One builder already on the field holds ramparts. Construction sites were blocking the repair hire.
     rampartUpkeep: function(creep: Creep){
-        if(Game.gcl.level >= settings.wallHeightGCL) return false
+        if(Game.gcl.level >= settings.wallHeightGCL) return
         const spawn = Game.spawns[creep.memory.city]
-        if(!spawn || creep.pos.roomName != spawn.pos.roomName) return false
+        if(!spawn || creep.pos.roomName != spawn.pos.roomName) return
         for(const name in Game.creeps){
             const other = Game.creeps[name]
             if(other.memory.city == creep.memory.city && other.memory.role == cN.BUILDER_NAME && other.id < creep.id)
-                return false
+                return
         }
         const cap = settings.wallHeight[3]
         const floor = cap - 5000
@@ -198,9 +227,17 @@ const rB = {
         }
         if(!target || target.hits >= cap){
             creep.memory.rampart = null
-            return false
+            return
         }
         creep.memory.rampart = target.id
+    },
+
+    repairChosenRampart: function(creep: Creep){
+        const target = Game.getObjectById(creep.memory.rampart) as Structure
+        if(!target || target.hits >= settings.wallHeight[3]){
+            creep.memory.rampart = null
+            return false
+        }
         if(creep.repair(target) == ERR_NOT_IN_RANGE)
             motion.newMove(creep, target.pos, 3)
         return true

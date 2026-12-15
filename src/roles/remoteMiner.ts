@@ -154,6 +154,14 @@ const rM = {
             if(!creep.memory.destination 
                 || new RoomPosition(creep.memory.destination.x, creep.memory.destination.y, creep.memory.destination.roomName).isEqualTo(creep.memory.sourcePos.x, creep.memory.sourcePos.y))
                 creep.memory.destination = rM.getDestination(creep, source)
+            const pos = creep.memory.sourcePos
+            const spawn = Game.spawns[creep.memory.city]
+            if(pos && spawn && pos.roomName == spawn.room.name){
+                const onTile = creep.pos.roomName == pos.roomName
+                    && Math.max(Math.abs(creep.pos.x - pos.x), Math.abs(creep.pos.y - pos.y)) <= 1
+                if(onTile || creep.memory.paired) delete creep.memory.pullSince
+                else if(!creep.memory.pullSince) creep.memory.pullSince = Game.time
+            }
             return
         }
         if(!source){

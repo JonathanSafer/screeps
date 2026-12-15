@@ -6,6 +6,7 @@ import types = require("../config/types")
 import { planLayout, planRoom } from "../lib/stamps"
 import { getCutTiles, rectAround } from "../lib/minCut"
 import baseArea = require("../lib/baseArea")
+import { cU } from "../lib/creepUtils"
 
 function plannedBuilding(plan, x, y){
     const buildings = plan.buildings
@@ -278,6 +279,8 @@ const p = {
         if (DEBUG) Log.debug("Searching for new remotes")
         if(!Memory.remotes) Memory.remotes = {}
         for(const city of cities){
+            const spawn = Game.spawns[city.memory.city]
+            if(spawn && cU.homeUnmined(spawn)) continue
             const result = p.findBestRemote(city)
             if(result && (!remote || result.score < remote.score))
                 remote = result

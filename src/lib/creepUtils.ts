@@ -138,6 +138,32 @@ export const cU = {
         return amountToPickup >= 0.5 * creep.store.getCapacity()
     },
 
+    // A static home miner off its source, with no tug for a while, is not mining.
+    minerIsWorking: function(creep: Creep) {
+        if(!creep || creep.memory.role != cN.REMOTE_MINER_NAME) return false
+        if(creep.spawning || creep.getActiveBodyparts(MOVE) > 0) return true
+        const pos = creep.memory.sourcePos
+        const spawn = Game.spawns[creep.memory.city]
+        if(!pos || !spawn || pos.roomName != spawn.room.name) return true
+        const onTile = creep.pos.roomName == pos.roomName
+            && Math.max(Math.abs(creep.pos.x - pos.x), Math.abs(creep.pos.y - pos.y)) <= 1
+        if(onTile || creep.memory.paired) return true
+        if(!creep.memory.pullSince) return true
+        return Game.time - creep.memory.pullSince < 50
+    },
+
+    homeUnmined: function(spawn: StructureSpawn) {
+        const sources = spawn.memory.sources
+        if(!sources) return false
+        const creeps = u.splitCreepsByCity()[spawn.name] || []
+        for(const id in sources){
+            if(!sources[id] || sources[id].roomName != spawn.room.name) continue
+            if(!_.some(creeps, c => (c.memory.source == id || c.memory.flag == id) && cU.minerIsWorking(c)))
+                return true
+        }
+        return false
+    },
+
     getCreepsByRole: function(creeps: Creep[], role: string) {
         return _(creeps)
             .filter(creep => creep.memory.role == role)

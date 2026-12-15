@@ -26,24 +26,30 @@ function queueWalkingMiners(spawn: StructureSpawn, creeps: Creep[]){
     const budget = spawn.room.energyAvailable
     for(const id in sources){
         if(!sources[id] || sources[id].roomName != spawn.room.name) continue
-        if(_.some(list, c => c.memory.role == cN.REMOTE_MINER_NAME && (c.memory.source == id || c.memory.flag == id)))
+        if(_.some(list, c => (c.memory.source == id || c.memory.flag == id) && cU.minerIsWorking(c)))
             continue
         const queued = _.find(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME && item.flag == id)
         const normal = types.getRecipe(cN.REMOTE_MINER_NAME, spawn.room.energyCapacityAvailable, spawn.room, 0, id)
         const affordable = types.cost(normal) > 0 && types.cost(normal) <= spawn.room.energyAvailable
+        const queueWalker = () => {
+            if(_.some(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME && item.flag == id && item.mobile))
+                return
+            sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, id, budget)
+            const walker = spawn.memory.sq.pop()
+            walker.mobile = true
+            walker.budget = budget
+            spawn.memory.sq.unshift(walker)
+        }
         if(queued){
             if(queued.mobile && affordable){
                 delete queued.mobile
                 queued.budget = null
-            }
+            } else if(!affordable)
+                queueWalker()
             continue
         }
         if(affordable || Game.time % 50 != 0) continue
-        sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, id, budget)
-        const walker = spawn.memory.sq.pop()
-        walker.mobile = true
-        walker.budget = budget
-        spawn.memory.sq.unshift(walker)
+        queueWalker()
     }
 }
 
@@ -392,7 +398,11 @@ function updateMiner(creeps: Creep[], rcl8: boolean, memory: SpawnMemory, spawn:
         return
     }
     for(const sourceId in memory.sources){
-        cU.scheduleIfNeeded(cN.REMOTE_MINER_NAME, 1, false, spawn, creeps, sourceId)
+        const src = memory.sources[sourceId]
+        const counted = src && src.roomName == spawn.room.name
+            ? _.filter(creeps, c => c.memory.role != cN.REMOTE_MINER_NAME || (c.memory.source != sourceId && c.memory.flag != sourceId) || cU.minerIsWorking(c))
+            : creeps
+        cU.scheduleIfNeeded(cN.REMOTE_MINER_NAME, 1, false, spawn, counted, sourceId)
     }     
 }
 
@@ -752,8 +762,7 @@ function updateRemotes(city: string, myCreeps: Creep[]){
     const spawn = Game.spawns[city]
     const stress = spawn.memory.spawnAvailability
     const remotes = Object.keys(_.countBy(spawn.memory.sources, s => s.roomName))
-    const holdingStorage = spawn.room.controller.level >= 4 && !spawn.room.storage
-    if(remotes.length > 1 && !holdingStorage && stress < settings.spawnFreeTime - settings.spawnFreeTimeBuffer && Game.time % 500 == 5){
+    if(remotes.length > 1 && stress < settings.spawnFreeTime - settings.spawnFreeTimeBuffer && Game.time % 500 == 5){
         //drop least profitable remote
         Log.info(`Spawn pressure too high in ${spawn.room.name}, dropping least profitable remote...`)
         const worstRemote = rp.findWorstRemote(spawn.room)
