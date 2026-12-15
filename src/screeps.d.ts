@@ -257,6 +257,7 @@ declare global {
         budget?: number
         priority?: number
         spawnTime?: number
+        mobile?: boolean
     }
     interface SourceMemory {
         roomName?: string

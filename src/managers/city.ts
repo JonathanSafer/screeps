@@ -18,6 +18,31 @@ import u = require("../lib/utils")
 import baseArea = require("../lib/baseArea")
 import rR = require("../roles/runner")
 
+function queueWalkingMiners(spawn: StructureSpawn, creeps: Creep[]){
+    const sources = spawn.memory.sources
+    if(!sources) return
+    const list = creeps || []
+    sq.initialize(spawn)
+    const budget = spawn.room.energyAvailable
+    for(const id in sources){
+        if(!sources[id] || sources[id].roomName != spawn.room.name) continue
+        if(_.some(list, c => c.memory.role == cN.REMOTE_MINER_NAME && (c.memory.source == id || c.memory.flag == id)))
+            continue
+        let queued = _.find(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME && item.flag == id)
+        if(!queued){
+            sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, id, budget)
+            queued = spawn.memory.sq.pop()
+        }
+        queued.budget = budget
+        queued.mobile = true
+        const index = spawn.memory.sq.indexOf(queued)
+        if(index > 0)
+            spawn.memory.sq.splice(index, 1)
+        if(index != 0)
+            spawn.memory.sq.unshift(queued)
+    }
+}
+
 //runCity function
 function runCity(city, creeps: Creep[]){
     const spawn = Game.spawns[city]
@@ -48,6 +73,7 @@ function runCity(city, creeps: Creep[]){
     if(Game.time % 50 == 0){
         sq.sort(spawn)
     }
+    queueWalkingMiners(spawn, creeps)
     
     let usedQueue = true
     const nextRoleInfo = sq.peekNextRole(spawn) || {} as QueuedCreep
@@ -61,13 +87,13 @@ function runCity(city, creeps: Creep[]){
     }
     
     if (nextRole) {
-        const budget = nextRoleInfo.budget || (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable)
-        const recipe = usedQueue ? types.getRecipe(nextRole.name, budget, room, nextRoleInfo.boosted ? 3 : 0, nextRoleInfo.flag) : null
-        if(usedQueue && recipe && types.cost(recipe) > room.energyAvailable && spawn.memory.sq.length > 1){
+        const budget = nextRoleInfo.mobile ? (nextRoleInfo.budget || 0) : (nextRoleInfo.budget || (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable))
+        const recipe = usedQueue ? types.getRecipe(nextRole.name, budget, room, nextRoleInfo.boosted ? 3 : 0, nextRoleInfo.flag, nextRoleInfo.mobile) : null
+        if(usedQueue && !nextRoleInfo.mobile && recipe && types.cost(recipe) > room.energyAvailable && spawn.memory.sq.length > 1){
             spawn.memory.sq.push(spawn.memory.sq.shift())
         } else {
             const spawned = centralSpawn.makeNextCreep(nextRole, city, unhealthyStore, nextRoleInfo.boosted,
-                nextRoleInfo.flag, nextRoleInfo.budget)
+                nextRoleInfo.flag, nextRoleInfo.budget, nextRoleInfo.mobile)
             if (spawned && usedQueue) {
                 sq.removeNextRole(spawn)
             } else if (spawned === null && usedQueue) {

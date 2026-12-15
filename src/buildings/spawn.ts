@@ -8,17 +8,17 @@ import rT = require("../roles/transporter")
 import rR = require("../roles/runner")
 
 const centralSpawn = {
-    makeNextCreep: function(role: CreepRole, city: string, unhealthyStore=false, creepWantsBoosts=false, flag = null, budget = null) {
+    makeNextCreep: function(role: CreepRole, city: string, unhealthyStore=false, creepWantsBoosts=false, flag = null, budget = null, mobile = false) {
         const room = Game.spawns[city].room
         if(Memory.flags.claim && Memory.flags.claim.roomName == room.name)
             return true
        
-        const energyToSpend = budget || 
-            (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable)
+        const energyToSpend = mobile ? (budget || 0) : (budget || 
+            (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable))
     
         const boostTier = creepWantsBoosts ? boosts.getBoostRank(role.actions, room) : 0
     
-        const recipe = types.getRecipe(role.name, energyToSpend, room, boostTier, flag)
+        const recipe = types.getRecipe(role.name, energyToSpend, room, boostTier, flag, mobile)
         const spawns = room.find(FIND_MY_SPAWNS)
         if(!Memory.counter){
             Memory.counter = 0

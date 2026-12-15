@@ -54,6 +54,8 @@ const rM = {
                 creep.memory.container = null
             }
         } else if(source.energy > 0){
+            if(creep.getActiveBodyparts(MOVE) && creep.store.getUsedCapacity(RESOURCE_ENERGY) && !creep.store.getFreeCapacity(RESOURCE_ENERGY))
+                creep.drop(RESOURCE_ENERGY)
             creep.harvest(source)
         }
         if(Game.time % settings.minerUpdateTime == 0){
