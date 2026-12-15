@@ -630,10 +630,22 @@ const p = {
         }
         if(Game.cpu.bucket < settings.bucket.colony) return
         const buildings = plan.buildings
+        const chosen = p.chooseCut(room.name, buildings, room.controller.pos, room.find(FIND_SOURCES).map(source => source.pos))
+        if(!chosen){
+            plan.cutFail = 1
+            return
+        }
+        plan.cut = chosen.tiles.map(tile => tile.x * 50 + tile.y).join(",")
+        if(chosen.ramps.length) plan.ramps = chosen.ramps.map(tile => tile.x * 50 + tile.y).join(",")
+        p.buildStoredCut(room, plan)
+    },
+
+    structureBounds: function(buildings){
         let minX = 48
         let minY = 48
         let maxX = 1
         let maxY = 1
+        const structures = []
         for(const type of Object.keys(buildings)){
             if(type === STRUCTURE_ROAD) continue
             for(const pos of buildings[type]){
@@ -641,20 +653,81 @@ const p = {
                 minY = Math.min(minY, pos.y)
                 maxX = Math.max(maxX, pos.x)
                 maxY = Math.max(maxY, pos.y)
+                structures.push(pos)
             }
         }
-        const rects = [rectAround((minX + maxX) / 2, (minY + maxY) / 2, Math.ceil(Math.max(maxX - minX, maxY - minY) / 2) + 1)]
-        rects.push(rectAround(room.controller.pos.x, room.controller.pos.y, 1))
-        for(const source of room.find(FIND_SOURCES)) rects.push(rectAround(source.pos.x, source.pos.y, 1))
-        const mineral = room.find(FIND_MINERALS)[0]
-        if(mineral) rects.push(rectAround(mineral.pos.x, mineral.pos.y, 1))
-        const tiles = getCutTiles(room.name, rects)
-        if(!tiles.length){
-            plan.cutFail = 1
-            return
+        return { minX, minY, maxX, maxY, structures }
+    },
+
+    baseRect: function(bounds, extra){
+        const pad = Math.ceil(Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) / 2) + extra
+        return rectAround((bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, pad)
+    },
+
+    outsideOf: function(roomName, tiles){
+        const cut = new Uint8Array(2500)
+        for(const tile of tiles) cut[tile.x * 50 + tile.y] = 1
+        const terrain = Game.map.getRoomTerrain(roomName)
+        const outside = new Uint8Array(2500)
+        const queue = []
+        for(let i = 0; i < 50; i++){
+            queue.push(i, 49 * 50 + i, i * 50, i * 50 + 49)
         }
-        plan.cut = tiles.map(tile => tile.x * 50 + tile.y).join(",")
-        p.buildStoredCut(room, plan)
+        let read = 0
+        while(read < queue.length){
+            const index = queue[read++]
+            if(outside[index] || cut[index]) continue
+            const x = Math.floor(index / 50)
+            const y = index % 50
+            if(terrain.get(x, y) & TERRAIN_MASK_WALL) continue
+            outside[index] = 1
+            for(let dx = -1; dx <= 1; dx++){
+                for(let dy = -1; dy <= 1; dy++){
+                    if(!dx && !dy) continue
+                    const nx = x + dx
+                    const ny = y + dy
+                    if(nx < 0 || ny < 0 || nx > 49 || ny > 49) continue
+                    queue.push(nx * 50 + ny)
+                }
+            }
+        }
+        return outside
+    },
+
+    exposedStructures: function(structures, outside){
+        const ramps = []
+        for(const pos of structures){
+            let exposed = false
+            for(let dx = -3; dx <= 3 && !exposed; dx++){
+                for(let dy = -3; dy <= 3; dy++){
+                    if(Math.max(Math.abs(dx), Math.abs(dy)) > 3) continue
+                    const x = pos.x + dx
+                    const y = pos.y + dy
+                    if(x < 0 || y < 0 || x > 49 || y > 49) continue
+                    if(outside[x * 50 + y]){
+                        exposed = true
+                        break
+                    }
+                }
+            }
+            if(exposed) ramps.push(pos)
+        }
+        return ramps
+    },
+
+    chooseCut: function(roomName, buildings, controller, sources){
+        const bounds = p.structureBounds(buildings)
+        const extras = [rectAround(controller.x, controller.y, 1)]
+        for(const source of sources) extras.push(rectAround(source.x, source.y, 1))
+        const wide = getCutTiles(roomName, [p.baseRect(bounds, 3)].concat(extras))
+        if(wide.length && wide.length <= 100){
+            const exposed = p.exposedStructures(bounds.structures, p.outsideOf(roomName, wide))
+            if(exposed.length <= 12) return { tiles: wide, ramps: exposed, fallback: false }
+        }
+        const tiles = getCutTiles(roomName, [p.baseRect(bounds, 1)].concat(extras))
+        if(!tiles.length) return null
+        const ramps = p.exposedStructures(bounds.structures, p.outsideOf(roomName, tiles))
+        return { tiles, ramps, fallback: true }
     },
 
     buildStoredCut: function(room: Room, plan){
@@ -680,6 +753,12 @@ const p = {
             if(blocked) continue
             const rampart = structures.length || roads[index] || pos.getRangeTo(room.controller) <= 3
             p.buildConstructionSite(room, rampart ? STRUCTURE_RAMPART : STRUCTURE_WALL, pos)
+        }
+        if(!plan.ramps) return
+        for(const packed of plan.ramps.split(",")){
+            const index = parseInt(packed)
+            const pos = new RoomPosition(Math.floor(index / 50), index % 50, room.name)
+            p.buildConstructionSite(room, STRUCTURE_RAMPART, pos)
         }
     },
 

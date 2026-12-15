@@ -243,6 +243,7 @@ declare global {
             fail?: number
             cut?: string
             cutFail?: number
+            ramps?: string
             buildings?: { [type: string]: { x: number, y: number }[] }
         }
         city?: string
