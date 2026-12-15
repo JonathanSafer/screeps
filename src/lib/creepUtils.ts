@@ -4,6 +4,7 @@ import rU = require("./roomUtils")
 import a = require("./actions")
 import { cN } from "../lib/creepNames"
 import { CreepActions } from "./boosts"
+import types = require("../config/types")
 
 export const enum MoveStatus {
     STATIC = "static",
@@ -14,6 +15,28 @@ export const cU = {
     setMoveStatus: function(creep) {
         if(!creep.memory.moveStatus)
             creep.memory.moveStatus = creep.getActiveBodyparts(MOVE) ? MoveStatus.MOBILE : MoveStatus.STATIC
+        cU.freeStuckStatic(creep)
+    },
+
+    liveRunner: function(creeps: Creep[]) {
+        return _.some(creeps, creep => creep && creep.memory.role == cN.RUNNER_NAME)
+    },
+
+    needsPull: function(role: cN, boosted: boolean, spawn: StructureSpawn, flag: string) {
+        const recipe = types.getRecipe(role, spawn.room.energyCapacityAvailable, spawn.room, boosted ? 3 : 0, flag)
+        return recipe.length > 0 && recipe.indexOf(MOVE) < 0
+    },
+
+    freeStuckStatic: function(creep: Creep) {
+        if(creep.spawning || creep.memory.moveStatus != MoveStatus.STATIC) return
+        const spawn = Game.spawns[creep.memory.city]
+        if(!spawn || creep.pos.roomName != spawn.pos.roomName || creep.pos.getRangeTo(spawn) > 1 || creep.memory.paired){
+            delete creep.memory.stuck
+            return
+        }
+        if(!creep.memory.stuck) creep.memory.stuck = Game.time
+        if(Game.time - creep.memory.stuck > 100)
+            spawn.recycleCreep(creep)
     },
 
     updateCheckpoints: function(creep) {
@@ -157,6 +180,8 @@ export const cU = {
         const creepsOnOperation = _.filter(creepsInField, creep => creep.memory.flag == flag && !(creep.ticksToLive < tickOffset)).length
         const queued = sq.countByInfo(spawn, role, flag)
         let creepsNeeded = count - queued - creepsOnOperation
+        if((role == cN.REMOTE_MINER_NAME || role == cN.UPGRADER_NAME) && cU.needsPull(role, boosted, spawn, flag) && !cU.liveRunner(currentCreeps))
+            return
         if(role == cN.QUAD_NAME && creepsNeeded > 0){
             Log.info(`${spawn.name} spawning quad. Queued: ${queued}, OnOp: ${creepsOnOperation}, Needed: ${creepsNeeded} `)
         }
