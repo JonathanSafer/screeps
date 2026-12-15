@@ -416,6 +416,33 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         const capacity = bank.store.getCapacity()
         if(rcl < 6 && Game.gcl.level <= 2)//keep us from saving energy in early game
             money += capacity * 0.2
+        if(rcl >= 4 && !room.storage){
+            const upgradeStruct = link.getUpgradeLink(room) as StructureLink | StructureContainer | false
+            const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
+            if(upgradeStruct && upgradeEnergy > 0){
+                const upgradeLinkPos = link.getUpgradeLinkPos(room) || controller.pos
+                let spots = 0
+                for (let i = -1; i <= 1; i++) {
+                    for (let j = -1; j <= 1; j++) {
+                        const testPos = new RoomPosition(upgradeLinkPos.x + i, upgradeLinkPos.y + j, upgradeLinkPos.roomName)
+                        if (!roomU.isPositionBlocked(testPos) && testPos.inRangeTo(controller.pos, 3))
+                            spots++
+                    }
+                }
+                let needed = 1
+                if(upgradeStruct.structureType == STRUCTURE_CONTAINER){
+                    const held = upgradeStruct.store.getCapacity(RESOURCE_ENERGY)
+                    if(held && upgradeEnergy > held / 2)
+                        needed = 2
+                }
+                needed = Math.min(needed, spots)
+                if(needed > 0)
+                    cU.scheduleIfNeeded(cN.UPGRADER_NAME, needed, false, Game.spawns[city], creeps)
+                if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2)
+                    cU.scheduleIfNeeded(cN.UPGRADER_NAME, 1, false, Game.spawns[city], creeps)
+                return
+            }
+        }
         if(capacity < CONTAINER_CAPACITY){
             if(!builders)
                 cU.scheduleIfNeeded(cN.UPGRADER_NAME,1, false, Game.spawns[city], creeps)
@@ -684,7 +711,8 @@ function updateRemotes(city: string, myCreeps: Creep[]){
     const spawn = Game.spawns[city]
     const stress = spawn.memory.spawnAvailability
     const remotes = Object.keys(_.countBy(spawn.memory.sources, s => s.roomName))
-    if(remotes.length > 1 && stress < settings.spawnFreeTime - settings.spawnFreeTimeBuffer && Game.time % 500 == 5){
+    const holdingStorage = spawn.room.controller.level >= 4 && !spawn.room.storage
+    if(remotes.length > 1 && !holdingStorage && stress < settings.spawnFreeTime - settings.spawnFreeTimeBuffer && Game.time % 500 == 5){
         //drop least profitable remote
         Log.info(`Spawn pressure too high in ${spawn.room.name}, dropping least profitable remote...`)
         const worstRemote = rp.findWorstRemote(spawn.room)
