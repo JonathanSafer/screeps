@@ -3,7 +3,7 @@ import { cN } from "../lib/creepNames"
 import roomU = require("../lib/roomUtils")
 import settings = require("./settings")
 
-function getRecipe(type: cN, energyAvailable: number, room: Room, boostTier?: number, flagName?: string, mobile?: boolean){
+function getRecipe(type: cN, energyAvailable: number, room: Room, boostTier?: number, flagName?: string){
     const energy = energyAvailable || 0
     const rcl = room.controller.level
 
@@ -23,7 +23,7 @@ function getRecipe(type: cN, energyAvailable: number, room: Room, boostTier?: nu
     case cN.RUNNER_NAME:
         return runnerBody(energy, rcl, flagName)
     case cN.REMOTE_MINER_NAME:
-        return minerBody(energy, rcl, room, flagName as Id<Source>, mobile)
+        return minerBody(energy, rcl, room, flagName as Id<Source>)
     case cN.UPGRADER_NAME:
         return upgraderBody(energy, rcl, room)
     case cN.TRANSPORTER_NAME:
@@ -174,14 +174,7 @@ function pMinerBody(boosted){
     return body([20, 20], [MOVE, ATTACK])
 }
 
-function minerBody(energyAvailable: number, rcl: number, room: Room, flag: Id<Source> | string, mobile?: boolean) {
-    if(mobile){
-        const spend = Math.max(energyAvailable || 0, 200)
-        let works = 1
-        while(works < 6 && (works + 1) * 100 + 100 <= spend)
-            works++
-        return body([works, 1, 1], [WORK, CARRY, MOVE])
-    }
+function minerBody(energyAvailable: number, rcl: number, room: Room, flag: Id<Source> | string) {
     if(Game.time > 15000)
         energyAvailable = Math.max(energyAvailable, 300)
     let works = Math.floor((energyAvailable) / BODYPART_COST[WORK])

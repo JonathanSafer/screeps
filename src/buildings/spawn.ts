@@ -8,7 +8,7 @@ import rT = require("../roles/transporter")
 import rR = require("../roles/runner")
 
 const centralSpawn = {
-    makeNextCreep: function(role: CreepRole, city: string, unhealthyStore=false, creepWantsBoosts=false, flag = null, budget = null, mobile = false) {
+    makeNextCreep: function(role: CreepRole, city: string, unhealthyStore=false, creepWantsBoosts=false, flag = null, budget = null) {
         const room = Game.spawns[city].room
         if(Memory.flags.claim && Memory.flags.claim.roomName == room.name)
             return true
@@ -18,7 +18,7 @@ const centralSpawn = {
     
         const boostTier = creepWantsBoosts ? boosts.getBoostRank(role.actions, room) : 0
     
-        const recipe = types.getRecipe(role.name, energyToSpend, room, boostTier, flag, mobile)
+        const recipe = types.getRecipe(role.name, energyToSpend, room, boostTier, flag)
         const spawns = room.find(FIND_MY_SPAWNS)
         if(!Memory.counter){
             Memory.counter = 0
@@ -57,22 +57,19 @@ const centralSpawn = {
     makeEmergencyCreeps: function(extensions, creeps: Creep[], city, rcl8, emergency) {
         const checkTime = rcl8 ? 200 : 50
         const memory = Game.spawns[city].memory
-        const spawn = Game.spawns[city]
-        if(Memory.flags.claim && Memory.flags.claim.roomName == spawn.room.name)
-            return
-        if(!cU.homeMinerAlive(creeps, spawn))
+        if(Memory.flags.claim && Memory.flags.claim.roomName == Game.spawns[city].room.name)
             return
     
         if (emergency || Game.time % checkTime == 0 && extensions >= 1) {
             if (_.filter(creeps, creep => creep.memory.role == rR.name).length < 1){
-                cU.queueRecoveryRunner(spawn, _.filter(creeps, creep => creep.memory.role == rM.name).length < 1)
+                cU.queueRecoveryRunner(Game.spawns[city], _.filter(creeps, creep => creep.memory.role == rM.name).length < 1)
             }
             if (_.filter(creeps, creep => creep.memory.role == rM.name).length < 1 && memory[rM.name] > 0 && cU.liveRunner(creeps)){
                 Log.info(`Making Emergency Miner in ${city}`)
                 centralSpawn.makeNextCreep(rM, city, true)
             }
     
-            if (_.filter(creeps, creep => creep.memory.role == rT.name).length < 1 && !cU.roleQueued(spawn, rT.name)){
+            if (_.filter(creeps, creep => creep.memory.role == rT.name).length < 1){
                 Log.info(`Making Emergency Transporter in ${city}`)
                 centralSpawn.makeNextCreep(rT, city, true)
             }

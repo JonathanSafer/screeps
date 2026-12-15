@@ -137,8 +137,7 @@ const rT = {
     endLife: function(creep: Creep){
         if(creep.ticksToLive == 200){
             const transporters = _.filter(creep.room.find(FIND_MY_CREEPS), c => c.memory.role == "transporter")
-            const spawn = Game.spawns[creep.memory.city]
-            if(transporters.length < 2 && spawn && !_.some(spawn.memory.sq || [], item => item.role == cN.TRANSPORTER_NAME)){
+            if(transporters.length < 2){
                 sq.respawn(creep)
             }
         }
