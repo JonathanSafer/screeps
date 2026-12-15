@@ -7,6 +7,24 @@ import { planLayout, planRoom } from "../lib/stamps"
 import { getCutTiles, rectAround } from "../lib/minCut"
 import baseArea = require("../lib/baseArea")
 
+function plannedBuilding(plan, x, y){
+    const buildings = plan.buildings
+    if(!buildings) return null
+    for(const type in buildings){
+        if(type == "road") continue
+        for(const tile of buildings[type]){
+            if(tile.x == x && tile.y == y) return type
+        }
+    }
+    return null
+}
+
+function buildingReady(room: Room, x, y, type){
+    const pos = new RoomPosition(x, y, room.name)
+    if(_.find(pos.lookFor(LOOK_STRUCTURES), s => s.structureType == type)) return true
+    return !!_.find(pos.lookFor(LOOK_CONSTRUCTION_SITES), s => s.structureType == type)
+}
+
 const p = {
     judgeNextRoom: function(){
         if(!Cache.roomData) return true
@@ -766,14 +784,19 @@ const p = {
                 }
             }
             if(blocked) continue
-            const rampart = structures.length || roads[index] || pos.getRangeTo(room.controller) <= 3
+            const planned = plannedBuilding(plan, x, y)
+            if(planned && !buildingReady(room, x, y, planned)) continue
+            const rampart = !!planned || structures.length || roads[index] || pos.getRangeTo(room.controller) <= 3
             p.buildConstructionSite(room, rampart ? STRUCTURE_RAMPART : STRUCTURE_WALL, pos)
         }
         if(!plan.ramps) return
         for(const packed of plan.ramps.split(",")){
             const index = parseInt(packed)
-            const pos = new RoomPosition(Math.floor(index / 50), index % 50, room.name)
-            p.buildConstructionSite(room, STRUCTURE_RAMPART, pos)
+            const x = Math.floor(index / 50)
+            const y = index % 50
+            const planned = plannedBuilding(plan, x, y)
+            if(planned && !buildingReady(room, x, y, planned)) continue
+            p.buildConstructionSite(room, STRUCTURE_RAMPART, new RoomPosition(x, y, room.name))
         }
     },
 
