@@ -67,7 +67,9 @@ const m = {
                     if(creeps.length && creeps[0].my && creeps[0].memory.moveStatus != MoveStatus.STATIC){
                         const scache = u.getCreepCache(creeps[0].id)
                         if(!scache.lastMove || scache.lastMove < (Game.time - 1)){
-                            creeps[0].move(creeps[0].pos.getDirectionTo(creep.pos))
+                            // Step the blocker aside. Bucket chain must leave this move alone.
+                            if(creeps[0].move(creeps[0].pos.getDirectionTo(creep.pos)) == OK)
+                                scache.trafficMove = Game.time
                         }
                     }
                 }

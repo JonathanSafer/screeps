@@ -151,6 +151,29 @@ describe("runner bucket chain", function () {
         assert.strictEqual(pair.fullCache.path, pair.fullPath)
     })
 
+    it("does not chain when a retreat tile is occupied", function () {
+        const pair = passingPair()
+        // Full retreats to x=9. A creep already there would block the reverse,
+        // so the pair must keep the normal pass-through move.
+        room.lookForAt = function(type, pos) {
+            if (type == LOOK_CREEPS && pos.x == 9 && pos.y == 10) return [pair.full]
+            return []
+        }
+        assert.strictEqual(rR.bucketChain(pair.full), false)
+        assert.strictEqual(pair.transfers.length, 0)
+        assert.strictEqual(pair.fullCache.path, pair.fullPath)
+        assert.strictEqual(pair.full.memory.mode, 1)
+        assert.strictEqual(pair.empty.memory.mode, 0)
+    })
+
+    it("does not chain after a traffic step-aside", function () {
+        const pair = passingPair()
+        u.getCreepCache(pair.empty.id).trafficMove = Game.time
+        assert.strictEqual(rR.bucketChain(pair.full), false)
+        assert.strictEqual(pair.transfers.length, 0)
+        assert.strictEqual(pair.emptyCache.path, pair.emptyPath)
+    })
+
     it("does not chain when the swapped paths would not separate them", function () {
         const pair = passingPair()
         // Both paths continue east, so a swap would not move them apart.

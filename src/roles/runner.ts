@@ -37,6 +37,17 @@ function nextStep(pos: RoomPosition, path: RoomPosition[]) {
     return path[index + 1]
 }
 
+// A retreat tile with another creep on it cannot be entered. Leaving the pair
+// alone lets the normal move step them through each other.
+function stepIsClear(pos: RoomPosition) {
+    if (!pos || !pos.roomName) return false
+    const room = Game.rooms[pos.roomName]
+    if (!room) return false
+    if (room.lookForAt(LOOK_CREEPS, pos).length) return false
+    if (room.lookForAt(LOOK_POWER_CREEPS, pos).length) return false
+    return true
+}
+
 function payloadResource(creep: Creep): ResourceConstant {
     let resource: ResourceConstant = null
     for (const type of RESOURCES_ALL) {
@@ -127,7 +138,10 @@ const rR = {
         const nextA = nextStep(a.pos, pathB)
         const nextB = nextStep(b.pos, pathA)
         if (!nextA || !nextB) return false
-        return tileRange(nextA, nextB) > tileRange(a.pos, b.pos)
+        if (tileRange(nextA, nextB) <= tileRange(a.pos, b.pos)) return false
+        // Occupied retreat tiles mean the reverse would fail and the pair would
+        // stand still swapping cargo. The usual path move passes them through.
+        return stepIsClear(nextA) && stepIsClear(nextB)
     },
 
     exchangePaths: function(a: Creep, b: Creep) {
@@ -183,7 +197,7 @@ const rR = {
     bucketChain: function(creep: Creep) {
         const ccache = u.getCreepCache(creep.id)
         if (ccache.chainTick == Game.time) return true
-        if (ccache.lastMove == Game.time) return false
+        if (ccache.lastMove == Game.time || ccache.trafficMove == Game.time) return false
         if (!rR.canChain(creep)) return false
 
         const myCargo = rR.cargo(creep)
@@ -196,6 +210,7 @@ const rR = {
             if (other.store.getCapacity() != creep.store.getCapacity()) return false
             const otherCache = u.getCreepCache(other.id)
             if (otherCache.chainTick == Game.time || otherCache.lastMove == Game.time) return false
+            if (otherCache.trafficMove == Game.time) return false
             const otherCargo = rR.cargo(other)
             if (otherCargo == "partial" || otherCargo == myCargo) return false
             if (otherCargo == "full" && !payloadResource(other)) return false
