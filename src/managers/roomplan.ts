@@ -3,6 +3,97 @@ import template = require("../config/template")
 import { cN } from "../lib/creepNames"
 import settings = require("../config/settings")
 import types = require("../config/types")
+import { planLayout, planRoom } from "../lib/stamps"
+import { getCutTiles, rectAround } from "../lib/minCut"
+import baseArea = require("../lib/baseArea")
+import { cU } from "../lib/creepUtils"
+
+function plannedBuilding(plan, x, y){
+    const buildings = plan.buildings
+    if(!buildings) return null
+    for(const type in buildings){
+        if(type == "road") continue
+        for(const tile of buildings[type]){
+            if(tile.x == x && tile.y == y) return type
+        }
+    }
+    return null
+}
+
+function buildingReady(room: Room, x, y, type){
+    const pos = new RoomPosition(x, y, room.name)
+    if(_.find(pos.lookFor(LOOK_STRUCTURES), s => s.structureType == type)) return true
+    return !!_.find(pos.lookFor(LOOK_CONSTRUCTION_SITES), s => s.structureType == type)
+}
+
+// The two tiles inside a room edge cannot hold a wall, and a protected tile
+// next to them is connected to the exit. Keep the cut inside that band.
+const CUT_INSET = 4
+
+function insetRect(rect){
+    const x1 = Math.max(rect.x1, CUT_INSET)
+    const y1 = Math.max(rect.y1, CUT_INSET)
+    const x2 = Math.min(rect.x2, 49 - CUT_INSET)
+    const y2 = Math.min(rect.y2, 49 - CUT_INSET)
+    if(x2 - x1 < 2 || y2 - y1 < 2) return null
+    return { x1, y1, x2, y2 }
+}
+
+function enclosedExtra(pos){
+    const rect = rectAround(pos.x, pos.y, 1)
+    if(rect.x1 < CUT_INSET || rect.y1 < CUT_INSET || rect.x2 > 49 - CUT_INSET || rect.y2 > 49 - CUT_INSET) return null
+    return rect
+}
+
+function travelGates(roomName: string, origin, goals, tiles){
+    if(!origin || !goals.length || !tiles.length) return ""
+    const terrain = Game.map.getRoomTerrain(roomName)
+    const cut = new Uint8Array(2500)
+    for(const tile of tiles) cut[tile.x * 50 + tile.y] = 1
+    const goal = new Uint8Array(2500)
+    for(const pos of goals){
+        if(pos.x < 1 || pos.y < 1 || pos.x > 48 || pos.y > 48) continue
+        goal[pos.x * 50 + pos.y] = 1
+    }
+    const prev = new Int16Array(2500)
+    prev.fill(-1)
+    const start = origin.x * 50 + origin.y
+    const queue = [start]
+    prev[start] = start
+    let found = -1
+    let read = 0
+    while(read < queue.length){
+        const index = queue[read++]
+        if(goal[index] && index !== start){
+            found = index
+            break
+        }
+        const x = Math.floor(index / 50)
+        const y = index % 50
+        for(let dx = -1; dx <= 1; dx++){
+            for(let dy = -1; dy <= 1; dy++){
+                if(!dx && !dy) continue
+                const nx = x + dx
+                const ny = y + dy
+                if(nx < 1 || ny < 1 || nx > 48 || ny > 48) continue
+                if(terrain.get(nx, ny) & TERRAIN_MASK_WALL) continue
+                if(dx && dy && ((terrain.get(x + dx, y) & TERRAIN_MASK_WALL) || (terrain.get(x, y + dy) & TERRAIN_MASK_WALL))) continue
+                const next = nx * 50 + ny
+                if(prev[next] !== -1) continue
+                prev[next] = index
+                queue.push(next)
+            }
+        }
+    }
+    if(found < 0) return ""
+    const gates = []
+    let cur = found
+    while(cur !== start){
+        if(cut[cur]) gates.push(cur)
+        cur = prev[cur]
+    }
+    return gates.join(",")
+}
 
 const p = {
     judgeNextRoom: function(){
@@ -23,66 +114,62 @@ const p = {
             roomData.s = -1
             return
         }
+        const sources = Object.values(roomData.src).map(pos => u.unpackPos(pos, roomName))
+        const controllerPos = u.unpackPos(roomData.ctrlP, roomName)
         const terrain = Game.map.getRoomTerrain(roomName)
-        const exits = u.findExitPos(roomName, FIND_EXIT_TOP).concat(u.findExitPos(roomName, FIND_EXIT_BOTTOM), u.findExitPos(roomName, FIND_EXIT_LEFT), u.findExitPos(roomName, FIND_EXIT_RIGHT))
-        const wallMap = new PathFinder.CostMatrix
-        for(let i = 0; i < 50; i++){
-            for(let j = 0; j < 50; j++){
-                if(!(terrain.get(i,j) & TERRAIN_MASK_WALL) && !p.isNearExit(i, j, exits)){
-                    wallMap.set(i, j, 255)
-                }
-            }
-        }
-        let level = 0
-        let changed = true
-        while(changed == true){
-            changed = false
-            for(let i = 0; i < 50; i++){
-                for(let j = 0; j < 50; j++){
-                    if(wallMap.get(i,j) == level){
-                        p.spreadWall(i, j, wallMap, level)
-                        changed = true
-                    }
-                }
-            }
-            level++
-        }
-        const levelNeeded = Math.ceil(Math.max(template.dimensions.x, template.dimensions.y)/2)
-        if(level - 2 < levelNeeded){
+        const layout = planLayout((x, y) => p.isOpen(terrain, x, y), sources, controllerPos)
+        if(!layout){
             roomData.s = -1
-            return //template won't fit
+            return
         }
-        const candidates = {} as _.Dictionary<CandidateData>
-        for(let i = 0; i < 50; i++){
-            for(let j = 0; j < 50; j++){
-                if(wallMap.get(i,j) >= levelNeeded){
-                    candidates[i * 50 + j] = {}
-                }
-            }
+        const centerX = layout.anchor.x + template.centerOffset.x
+        const centerY = layout.anchor.y + template.centerOffset.y
+        let sourceDistance = 0
+        for(const source of sources){
+            sourceDistance += Math.max(Math.abs(source.x - centerX), Math.abs(source.y - centerY))
         }
-        if(Object.keys(candidates).length > 1) p.narrowByControllerPos(candidates, roomData, roomName, levelNeeded)
-        if(Object.keys(candidates).length > 1) p.narrowBySourcePos(candidates, roomData, roomName)
-
-        const center = Object.values(candidates)[0]
-        const centerPoint = parseInt(Object.keys(candidates)[0])
-
-        if(!center.sourceDistance){
-            //TODO sources should be map from src
-            const sources = [u.unpackPos(Object.values(roomData.src)[0], roomName), u.unpackPos(Object.values(roomData.src)[1], roomName)]
-            const realPos = new RoomPosition(Math.floor(centerPoint/50), centerPoint%50, roomName)
-            center.sourceDistance = PathFinder.search(realPos, {pos: sources[0], range: 1}, {plainCost: 1, swampCost: 1}).cost +
-                PathFinder.search(realPos, {pos: sources[1], range: 1}, {plainCost: 1, swampCost: 1}).cost
-        }
-        if(!center.controllerDistance){
-            const controllerPos = u.unpackPos(roomData.ctrlP, roomName)
-            center.controllerDistance = PathFinder.search(new RoomPosition(Math.floor(centerPoint/50), centerPoint%50, roomName), {pos: controllerPos, range: 1}, {plainCost: 1, swampCost: 1}).cost
-        }
-
-        const controllerScore = center.controllerDistance < levelNeeded + template.wallDistance ? 5 : Math.max(25 - center.controllerDistance, 0)
-        const sourceScore = Math.max((70 - center.sourceDistance)/5, 0)
+        const controllerDistance = Math.max(Math.abs(controllerPos.x - centerX), Math.abs(controllerPos.y - centerY))
+        const controllerScore = controllerDistance < 12 ? 5 : Math.max(25 - controllerDistance, 0)
+        const sourceScore = Math.max((70 - sourceDistance)/5, 0)
         const mineralScore = roomData.min == RESOURCE_CATALYST ? 5 : 0
         roomData.s = controllerScore + sourceScore + mineralScore
-        roomData.c = centerPoint
+        roomData.c = centerX * 50 + centerY
+        roomData.stamp = layout.mode === "stamps" ? 1 : 0
+    },
+
+    isOpen: function(terrain: RoomTerrain, x: number, y: number){
+        if(x <= 0 || y <= 0 || x >= 49 || y >= 49) return false
+        return !(terrain.get(x, y) & TERRAIN_MASK_WALL)
+    },
+
+    myUsername: function(){
+        for(const name in Game.spawns){
+            const spawn = Game.spawns[name]
+            if(spawn && spawn.owner && spawn.owner.username) return spawn.owner.username
+        }
+        for(const name in Game.rooms){
+            const controller = Game.rooms[name].controller
+            if(controller && controller.my && controller.owner && controller.owner.username) return controller.owner.username
+        }
+        return ""
+    },
+
+    makeStampPlan: function(room: Room){
+        const terrain = Game.map.getRoomTerrain(room.name)
+        const sources = room.find(FIND_SOURCES)
+        if(sources.length < 2 || !room.controller) return null
+        const mineral = room.find(FIND_MINERALS)[0]
+        const named = Game.spawns[room.name + "0"]
+        const live = named || room.find(FIND_MY_SPAWNS)[0]
+        const layout = planRoom(terrain, room.controller.pos, sources.map(source => source.pos), mineral ? mineral.pos : null, live ? live.pos : undefined)
+        if(!layout) return null
+        return {
+            v: 2,
+            x: layout.anchor.x,
+            y: layout.anchor.y,
+            buildings: layout.buildings,
+            upgrade: layout.upgrade,
+        }
     },
 
     narrowBySourcePos: function(candidates: _.Dictionary<CandidateData>, roomData, roomName){
@@ -192,6 +279,8 @@ const p = {
         if (DEBUG) Log.debug("Searching for new remotes")
         if(!Memory.remotes) Memory.remotes = {}
         for(const city of cities){
+            const spawn = Game.spawns[city.memory.city]
+            if(spawn && cU.homeUnmined(spawn)) continue
             const result = p.findBestRemote(city)
             if(result && (!remote || result.score < remote.score))
                 remote = result
@@ -205,12 +294,13 @@ const p = {
     },
 
     addRemote: function(roomName, homeName){
-        Memory.remotes[roomName] = 1
         const memory = Memory.spawns[homeName + "0"]
+        if(!memory) return
+        if(!memory.sources) memory.sources = {}
         const roomInfo = Cache.roomData[roomName]
+        if(!roomInfo || !roomInfo.src) return
+        Memory.remotes[roomName] = 1
         for(const sourceId in roomInfo.src){
-            //return memory, sourceId
-            //uncomment this to activate
             memory.sources[sourceId] = u.unpackPos(roomInfo.src[sourceId], roomName)
         }
     },
@@ -439,19 +529,37 @@ const p = {
             if(!room.controller || !room.controller.my){
                 continue
             }
-            if (!room.memory.plan && Game.spawns[roomName + "0"]) {
-                const spawnPos = Game.spawns[roomName + "0"].pos
-                room.memory.plan = {}
-                room.memory.plan.x = spawnPos.x + template.offset.x - template.buildings.spawn.pos[0].x
-                room.memory.plan.y = spawnPos.y + template.offset.y - template.buildings.spawn.pos[0].y
-            }
             const planFlag = Memory.flags.plan
-            if(planFlag && planFlag.roomName == roomName && room.controller.owner && room.controller.owner.username == "Yoner"){
-                room.memory.plan = {}
-                room.memory.plan.x = planFlag.x
-                room.memory.plan.y = planFlag.y
-                delete Memory.flags.plan
-                p.clearAllStructures(room)
+            const flagHere = planFlag && planFlag.roomName == roomName && room.controller.owner
+                && room.controller.owner.username == p.myUsername()
+            const noSpawnYet = !Game.spawns[roomName + "0"] && room.find(FIND_MY_SPAWNS).length == 0
+            if(room.memory.plan && room.memory.plan.fail){
+                if(flagHere) delete Memory.flags.plan
+            } else if(flagHere || (!room.memory.plan && (noSpawnYet || Game.spawns[roomName + "0"]))){
+                if(Game.cpu.bucket < settings.bucket.colony){
+                    if(!room.memory.plan) continue
+                } else if(!room.memory.plan || flagHere){
+                    const plan = p.makeStampPlan(room)
+                    if(!plan){
+                        if(!room.memory.plan) room.memory.plan = { v: 2, fail: 1 }
+                        if(flagHere) delete Memory.flags.plan
+                    } else {
+                        room.memory.plan = plan
+                        if(flagHere){
+                            delete Memory.flags.plan
+                            p.clearAllStructures(room)
+                        }
+                    }
+                }
+            }
+            if (room.memory.plan && room.memory.plan.v === 2) {
+                if(!room.memory.plan.buildings) continue
+                const firstSpawn = room.memory.plan.buildings && room.memory.plan.buildings.spawn && room.memory.plan.buildings.spawn[0]
+                if(firstSpawn && !Game.spawns[roomName + "0"] && room.find(FIND_MY_SPAWNS).length == 0){
+                    p.buildConstructionSite(room, STRUCTURE_SPAWN, firstSpawn, roomName + "0")
+                }
+                p.buildStamp(room)
+                continue
             }
             if (room.memory.plan) {
                 const plan = room.memory.plan
@@ -475,7 +583,7 @@ const p = {
                 if(!noobMode || room.energyCapacityAvailable >= 800){//rcl3 with extensions done
                     p.buildRoads(room, plan)
                 }
-                if (room.controller.level >= 4 && room.storage) {
+                if (room.controller.level >= 4 && room.storage && p.fortify(room)) {
                     p.buildWalls(room, plan)
                 }
                 if (room.controller.level >= 6) {
@@ -509,6 +617,10 @@ const p = {
         }
         if(structureType == STRUCTURE_TOWER && room.controller.safeMode > 5000)
             return
+        if(room.controller && room.controller.level < 5 && structureType == STRUCTURE_EXTENSION && (p.besideSpawn(room, pos) || p.liveSpawnNearby(room, pos)))
+            return
+        if(room.controller && room.controller.level < 5 && structureType == STRUCTURE_ROAD && p.looseSpawnNearby(room, pos))
+            return
 
         const look = room.lookAt(pos.x, pos.y)
         if(structureType == STRUCTURE_TERMINAL && room.controller.level < 5 && room.controller.level > 1 && !room.storage){
@@ -527,6 +639,49 @@ const p = {
             roomInfo.cSites++
     },
 
+    besideSpawn: function(room: Room, pos){
+        const plan = room.memory.plan
+        if(!plan) return false
+        const spawns = plan.buildings && plan.buildings.spawn
+        if(spawns){
+            for(const spawn of spawns){
+                if(Math.max(Math.abs(spawn.x - pos.x), Math.abs(spawn.y - pos.y)) <= 1) return true
+            }
+            return false
+        }
+        for(const location of template.buildings.spawn.pos){
+            const x = plan.x + location.x - template.offset.x
+            const y = plan.y + location.y - template.offset.y
+            if(Math.max(Math.abs(x - pos.x), Math.abs(y - pos.y)) <= 1) return true
+        }
+        return false
+    },
+
+    liveSpawnNearby: function(room: Room, pos){
+        for(const name in Game.spawns){
+            const spawn = Game.spawns[name]
+            if(!spawn || !spawn.pos || spawn.pos.roomName != room.name) continue
+            if(Math.max(Math.abs(spawn.pos.x - pos.x), Math.abs(spawn.pos.y - pos.y)) <= 1) return true
+        }
+        return false
+    },
+
+    looseSpawnNearby: function(room: Room, pos){
+        const plan = room.memory.plan
+        const planned = {}
+        const spawns = plan && plan.buildings && plan.buildings.spawn
+        if(spawns){
+            for(const spawn of spawns) planned[spawn.x * 50 + spawn.y] = 1
+        }
+        for(const name in Game.spawns){
+            const spawn = Game.spawns[name]
+            if(!spawn || !spawn.pos || spawn.pos.roomName != room.name) continue
+            if(planned[spawn.pos.x * 50 + spawn.pos.y]) continue
+            if(Math.max(Math.abs(spawn.pos.x - pos.x), Math.abs(spawn.pos.y - pos.y)) <= 1) return true
+        }
+        return false
+    },
+
     buildExtractor: function(room) {
         const minerals = room.find(FIND_MINERALS) as Mineral[]
         if (minerals.length) {
@@ -534,6 +689,234 @@ const p = {
             if (!mineralPos.lookFor(LOOK_STRUCTURES).length) {
                 p.buildConstructionSite(room, STRUCTURE_EXTRACTOR, mineralPos)
             }
+        }
+    },
+
+    buildStamp: function(room: Room){
+        const plan = room.memory.plan
+        const noobMode = Object.keys(Game.rooms).length < 5 || Game.gcl.level < 2
+        let spawnCount = 0
+        for(const structureType of Object.keys(plan.buildings)){
+            for(const pos of plan.buildings[structureType]){
+                const name = room.name + spawnCount
+                spawnCount = structureType == STRUCTURE_SPAWN ? spawnCount + 1 : spawnCount
+                if(Game.cpu.getUsed() + 20 > Game.cpu.tickLimit) return
+                if(!noobMode || room.energyCapacityAvailable >= 800 || structureType != STRUCTURE_ROAD){
+                    p.buildConstructionSite(room, structureType, pos, name)
+                }
+            }
+        }
+        if(room.controller.level >= 2) p.buildControllerLink(room, room.controller.level)
+        if(!noobMode || room.energyCapacityAvailable >= 800) p.buildRoads(room, plan)
+        if(p.wantCut(room)) p.ensureCut(room, plan)
+        if(room.controller.level >= 6){
+            p.buildExtractor(room)
+            p.buildSourceLinks(room)
+        }
+    },
+
+    fortify: function(room: Room){
+        return room.controller.level >= 6 && !!room.storage && room.storage.store[RESOURCE_ENERGY] >= settings.energy.repair
+    },
+
+    wantCut: function(room: Room){
+        if(room.storage) return true
+        if(!p.firstRoom(room)) return false
+        const left = room.controller && room.controller.safeMode
+        return !!left && left < settings.earlyWallSafeMode
+    },
+
+    firstRoom: function(room: Room){
+        const level = room.controller.level
+        const progress = room.controller.progress
+        for(const other of u.getMyCities()){
+            if(other.name == room.name || !other.controller) continue
+            if(other.controller.level > level) return false
+            if(other.controller.level == level && other.controller.progress > progress) return false
+        }
+        return true
+    },
+
+    ensureCut: function(room: Room, plan){
+        if(!p.wantCut(room)) return
+        if(plan.cut || plan.cutFail){
+            if(plan.cut) p.buildStoredCut(room, plan)
+            return
+        }
+        if(Game.cpu.bucket < settings.bucket.colony) return
+        const buildings = plan.buildings
+        const sources = room.find(FIND_SOURCES)
+        const chosen = p.chooseCut(room.name, buildings, room.controller.pos, sources.map(source => source.pos))
+        if(!chosen){
+            plan.cutFail = 1
+            return
+        }
+        plan.cut = chosen.tiles.map(tile => tile.x * 50 + tile.y).join(",")
+        if(chosen.ramps.length) plan.ramps = chosen.ramps.map(tile => tile.x * 50 + tile.y).join(",")
+        const origin = (buildings.storage && buildings.storage[0]) || (buildings.spawn && buildings.spawn[0])
+        const terrain = Game.map.getRoomTerrain(room.name)
+        const gates = []
+        const spotsAround = (x, y, range) => {
+            const spots = []
+            for(let dx = -range; dx <= range; dx++){
+                for(let dy = -range; dy <= range; dy++){
+                    if(!dx && !dy) continue
+                    const nx = x + dx
+                    const ny = y + dy
+                    if(nx < 1 || ny < 1 || nx > 48 || ny > 48) continue
+                    if(terrain.get(nx, ny) & TERRAIN_MASK_WALL) continue
+                    spots.push({ x: nx, y: ny })
+                }
+            }
+            return spots
+        }
+        for(const source of sources){
+            const packed = travelGates(room.name, origin, spotsAround(source.pos.x, source.pos.y, 1), chosen.tiles)
+            if(packed) gates.push(packed)
+        }
+        const controllerGates = travelGates(room.name, origin, spotsAround(room.controller.pos.x, room.controller.pos.y, 3), chosen.tiles)
+        if(controllerGates) gates.push(controllerGates)
+        if(gates.length) plan.gates = gates.join(",")
+        p.buildStoredCut(room, plan)
+    },
+
+    structureBounds: function(buildings){
+        let minX = 48
+        let minY = 48
+        let maxX = 1
+        let maxY = 1
+        const structures = []
+        for(const type of Object.keys(buildings)){
+            if(type === STRUCTURE_ROAD) continue
+            for(const pos of buildings[type]){
+                minX = Math.min(minX, pos.x)
+                minY = Math.min(minY, pos.y)
+                maxX = Math.max(maxX, pos.x)
+                maxY = Math.max(maxY, pos.y)
+                structures.push(pos)
+            }
+        }
+        return { minX, minY, maxX, maxY, structures }
+    },
+
+    baseRect: function(bounds, extra){
+        const pad = Math.ceil(Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) / 2) + extra
+        return rectAround((bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, pad)
+    },
+
+    outsideOf: function(roomName, tiles){
+        const cut = new Uint8Array(2500)
+        for(const tile of tiles) cut[tile.x * 50 + tile.y] = 1
+        const terrain = Game.map.getRoomTerrain(roomName)
+        const outside = new Uint8Array(2500)
+        const queue = []
+        for(let i = 0; i < 50; i++){
+            queue.push(i, 49 * 50 + i, i * 50, i * 50 + 49)
+        }
+        let read = 0
+        while(read < queue.length){
+            const index = queue[read++]
+            if(outside[index] || cut[index]) continue
+            const x = Math.floor(index / 50)
+            const y = index % 50
+            if(terrain.get(x, y) & TERRAIN_MASK_WALL) continue
+            outside[index] = 1
+            for(let dx = -1; dx <= 1; dx++){
+                for(let dy = -1; dy <= 1; dy++){
+                    if(!dx && !dy) continue
+                    const nx = x + dx
+                    const ny = y + dy
+                    if(nx < 0 || ny < 0 || nx > 49 || ny > 49) continue
+                    queue.push(nx * 50 + ny)
+                }
+            }
+        }
+        return outside
+    },
+
+    exposedStructures: function(structures, outside){
+        const ramps = []
+        for(const pos of structures){
+            let exposed = false
+            for(let dx = -3; dx <= 3 && !exposed; dx++){
+                for(let dy = -3; dy <= 3; dy++){
+                    if(Math.max(Math.abs(dx), Math.abs(dy)) > 3) continue
+                    const x = pos.x + dx
+                    const y = pos.y + dy
+                    if(x < 0 || y < 0 || x > 49 || y > 49) continue
+                    if(outside[x * 50 + y]){
+                        exposed = true
+                        break
+                    }
+                }
+            }
+            if(exposed) ramps.push(pos)
+        }
+        return ramps
+    },
+
+    chooseCut: function(roomName, buildings, controller, sources){
+        const bounds = p.structureBounds(buildings)
+        const extras = []
+        const controllerRect = enclosedExtra(controller)
+        if(controllerRect) extras.push(controllerRect)
+        for(const source of sources){
+            const rect = enclosedExtra(source)
+            if(rect) extras.push(rect)
+        }
+        const total = bounds.structures.length
+        const wideRect = insetRect(p.baseRect(bounds, 3))
+        const wide = wideRect ? getCutTiles(roomName, [wideRect].concat(extras)) : []
+        if(wide.length && wide.length <= 100){
+            const exposed = p.exposedStructures(bounds.structures, p.outsideOf(roomName, wide))
+            if(exposed.length <= 12 && exposed.length * 2 < total) return { tiles: wide, ramps: exposed, fallback: false }
+        }
+        const tightRect = insetRect(p.baseRect(bounds, 1))
+        const tiles = tightRect ? getCutTiles(roomName, [tightRect].concat(extras)) : []
+        if(!tiles.length) return null
+        const ramps = p.exposedStructures(bounds.structures, p.outsideOf(roomName, tiles))
+        if(ramps.length * 2 >= total) return null
+        return { tiles, ramps, fallback: true }
+    },
+
+    buildStoredCut: function(room: Room, plan){
+        const terrain = new Room.Terrain(room.name)
+        const roads = {}
+        if(plan.buildings.road){
+            for(const road of plan.buildings.road) roads[road.x * 50 + road.y] = 1
+        }
+        const gates = {}
+        if(plan.gates){
+            for(const packed of plan.gates.split(",")) if(packed) gates[parseInt(packed)] = 1
+        }
+        for(const packed of plan.cut.split(",")){
+            const index = parseInt(packed)
+            const x = Math.floor(index / 50)
+            const y = index % 50
+            if(terrain.get(x, y) === TERRAIN_MASK_WALL) continue
+            const pos = new RoomPosition(x, y, room.name)
+            const structures = pos.lookFor(LOOK_STRUCTURES)
+            let blocked = false
+            for(const structure of structures){
+                if(structure.structureType === STRUCTURE_WALL || structure.structureType === STRUCTURE_RAMPART){
+                    blocked = true
+                    break
+                }
+            }
+            if(blocked) continue
+            const planned = plannedBuilding(plan, x, y)
+            if(planned && !buildingReady(room, x, y, planned)) continue
+            const rampart = !!planned || structures.length || roads[index] || gates[index] || pos.getRangeTo(room.controller) <= 3
+            p.buildConstructionSite(room, rampart ? STRUCTURE_RAMPART : STRUCTURE_WALL, pos)
+        }
+        if(!plan.ramps) return
+        for(const packed of plan.ramps.split(",")){
+            const index = parseInt(packed)
+            const x = Math.floor(index / 50)
+            const y = index % 50
+            const planned = plannedBuilding(plan, x, y)
+            if(planned && !buildingReady(room, x, y, planned)) continue
+            p.buildConstructionSite(room, STRUCTURE_RAMPART, new RoomPosition(x, y, room.name))
         }
     },
 
@@ -629,9 +1012,42 @@ const p = {
         }
     },
 
+    buildStorageLink: function(room: Room){
+        const storage = room.storage
+        if(!storage) return
+        if(_.find(storage.pos.findInRange(FIND_STRUCTURES, 2), s => s.structureType == STRUCTURE_LINK)) return
+        if(_.find(storage.pos.findInRange(FIND_MY_CONSTRUCTION_SITES, 2), s => s.structureType == STRUCTURE_LINK)) return
+        const planned = room.memory.plan && room.memory.plan.buildings && room.memory.plan.buildings.link
+        if(planned){
+            for(const spot of planned){
+                if(Math.max(Math.abs(spot.x - storage.pos.x), Math.abs(spot.y - storage.pos.y)) <= 2){
+                    p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(spot.x, spot.y, room.name))
+                    return
+                }
+            }
+        }
+        const terrain = Game.map.getRoomTerrain(room.name)
+        for(let dx = -1; dx <= 1; dx++){
+            for(let dy = -1; dy <= 1; dy++){
+                if(!dx && !dy) continue
+                const x = storage.pos.x + dx
+                const y = storage.pos.y + dy
+                if(terrain.get(x, y) & TERRAIN_MASK_WALL) continue
+                const blocked = _.find(room.lookForAt(LOOK_STRUCTURES, x, y), s => s.structureType != STRUCTURE_ROAD && s.structureType != STRUCTURE_RAMPART)
+                if(blocked) continue
+                p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(x, y, room.name))
+                return
+            }
+        }
+    },
+
     buildControllerLink: function(room: Room, rcl: number) {
         const spawn = Game.spawns[room.name + "0"]
         if(!spawn) return
+        if(!spawn.memory.upgradeLinkPos && room.memory.plan && room.memory.plan.upgrade){
+            const spot = room.memory.plan.upgrade
+            spawn.memory.upgradeLinkPos = spot.x * 50 + spot.y
+        }
         if(spawn.memory.upgradeLinkPos){
             const pos = spawn.memory.upgradeLinkPos
             if(rcl < 5){
@@ -643,6 +1059,7 @@ const p = {
                         item[LOOK_STRUCTURES].destroy()
                 }
                 p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(Math.floor(pos/50), pos%50, room.name))
+                p.buildStorageLink(room)
             }
             return
         }
@@ -739,7 +1156,7 @@ const p = {
 
     makeRoadMatrix: function(room, plan){
         const costs = new PathFinder.CostMatrix()
-        if(plan){
+        if(plan && !plan.buildings){
             _.forEach(template.buildings, function(locations, structureType) {//don't make roads anywhere that a structure needs to go
                 locations.pos.forEach(location => {
                     const pos = {"x": plan.x + location.x - template.offset.x, 
@@ -769,6 +1186,13 @@ const p = {
                 costs.set(site.pos.x, site.pos.y, 1)
             }
         })
+        if(plan && plan.buildings){
+            for(const structureType of Object.keys(plan.buildings)){
+                for(const pos of plan.buildings[structureType]){
+                    costs.set(pos.x, pos.y, structureType === STRUCTURE_ROAD ? 1 : 0xff)
+                }
+            }
+        }
         return costs
     },
 
@@ -779,8 +1203,11 @@ const p = {
             const source: Source = Game.getObjectById(sources[i])
             if(!source) continue
             const sourcePos = source.pos
+            if(sourcePos.roomName == room.name && room.memory.plan && room.memory.plan.buildings) continue
             const sourcePath = PathFinder.search(sourcePos, exits, {
-                plainCost: 4, swampCost: 5, maxRooms: 5, 
+                plainCost: room.memory.plan && room.memory.plan.buildings ? 16 : 4,
+                swampCost: room.memory.plan && room.memory.plan.buildings ? 16 : 5,
+                maxRooms: sourcePos.roomName == room.name ? 1 : 5, 
                 roomCallback: function(roomName){
                     if(roomName == room.name)
                         return roadMatrix
@@ -789,8 +1216,13 @@ const p = {
                     }
                 }
             })
+            const upgrade = room.memory.plan && room.memory.plan.upgrade
+            const controller = room.controller
             for(let j = 0; j < sourcePath.path.length; j++){
-                sourcePaths.push(sourcePath.path[j])
+                const step = sourcePath.path[j]
+                if(controller && Math.max(Math.abs(step.x - controller.pos.x), Math.abs(step.y - controller.pos.y)) <= 3) continue
+                if(upgrade && Math.max(Math.abs(step.x - upgrade.x), Math.abs(step.y - upgrade.y)) <= 1) continue
+                sourcePaths.push(step)
             }
         }
         return sourcePaths.reverse()
@@ -799,13 +1231,16 @@ const p = {
     getMineralPath: function(room: Room, exits, roadMatrix){
         const mineralPos = room.find(FIND_MINERALS)[0].pos
         const mineralPath = PathFinder.search(mineralPos, exits, {
-            plainCost: 4, swampCost: 4, maxRooms: 1, 
+            plainCost: room.memory.plan && room.memory.plan.buildings ? 16 : 4,
+            swampCost: room.memory.plan && room.memory.plan.buildings ? 16 : 4,
+            maxRooms: 1, 
             roomCallback: () => roadMatrix
         })
         return mineralPath.path.reverse()
     },
 
     getControllerPath: function(room: Room, exits, roadMatrix){
+        if(room.memory.plan && room.memory.plan.buildings) return []
         const path = []
         const structures = room.find(FIND_MY_STRUCTURES)
         const controller = _.find(structures, structure => structure.structureType === STRUCTURE_CONTROLLER)
@@ -814,8 +1249,12 @@ const p = {
             plainCost: 4, swampCost: 4, maxRooms: 1, 
             roomCallback: () => roadMatrix
         })
-        for(let i = 2; i < controllerPath.path.length; i++){// don't include first two paths (not needed)
-            path.push(controllerPath.path[i])
+        const upgrade = room.memory.plan && room.memory.plan.upgrade
+        for(let i = 0; i < controllerPath.path.length; i++){
+            const step = controllerPath.path[i]
+            if(Math.max(Math.abs(step.x - controllerPos.x), Math.abs(step.y - controllerPos.y)) <= 3) continue
+            if(upgrade && Math.max(Math.abs(step.x - upgrade.x), Math.abs(step.y - upgrade.y)) <= 1) continue
+            path.push(step)
         } 
         return path.reverse()
     },
@@ -840,7 +1279,11 @@ const p = {
             })
             const exitPathPath = exitPath.path
             exitPathPath.reverse()
-            const safeZoneDimensions = {
+            const bounds = plan.v === 2 ? baseArea.protectedBounds(room) : null
+            const safeZoneDimensions = bounds ? {
+                "x": [bounds.left, bounds.right],
+                "y": [bounds.top, bounds.bottom]
+            } : {
                 "x": [plan.x - template.wallDistance, plan.x + template.dimensions.x + template.wallDistance - 1],
                 "y": [plan.y - template.wallDistance, plan.y + template.dimensions.y + template.wallDistance - 1]
             }
@@ -861,18 +1304,33 @@ const p = {
         return a.concat(b, c, d)
     },
 
+    networkGoals: function(room, plan){
+        const goals = []
+        const roads = plan.buildings.road || []
+        for(const road of roads) goals.push({ pos: new RoomPosition(road.x, road.y, room.name), range: 0 })
+        const storage = plan.buildings.storage && plan.buildings.storage[0]
+        if(storage) goals.push({ pos: new RoomPosition(storage.x, storage.y, room.name), range: 1 })
+        return goals
+    },
+
+    templateExits: function(room, plan){
+        const exits = []
+        for(let i = 0; i < template.exits.length; i++){
+            const posX = plan.x + template.exits[i].x - template.offset.x
+            const posY = plan.y + template.exits[i].y - template.offset.y
+            exits.push(new RoomPosition(posX, posY, room.name))
+        }
+        return exits
+    },
+
     buildRoads: function(room, plan){
         //need roads to sources, mineral, controller (3 spaces away), exits (nearest exit point for each)
         if(!(room.memory.city && Game.spawns[room.memory.city] && Game.spawns[room.memory.city].memory.sources)){
             return
         }
-        const exits = []
-        for(let i = 0; i < template.exits.length; i++){
-            const posX = plan.x + template.exits[i].x - template.offset.x
-            const posY = plan.y + template.exits[i].y - template.offset.y
-            const roomPos = new RoomPosition(posX, posY, room.name)
-            exits.push(roomPos)
-        }//exits now filled with roomPos of all exits from template
+        const stamp = plan.buildings
+        const exits = stamp ? p.networkGoals(room, plan) : p.templateExits(room, plan)
+        if(!exits.length) return
 
         //generateCM
         const roadMatrix = p.makeRoadMatrix(room, plan)
@@ -880,20 +1338,24 @@ const p = {
         //roads from sources
         const sourcePaths = p.getSourcePaths(room, exits, roadMatrix)
 
-        //road from mineral
-        const mineralPath = p.getMineralPath(room, exits, roadMatrix)
+        //road from mineral, once an extractor can be built
+        const mineralPath = !stamp || room.controller.level >= 6 ? p.getMineralPath(room, exits, roadMatrix) : []
 
         //road from controller
         const controllerPath = p.getControllerPath(room, exits, roadMatrix)
 
-        //roads from exits
-        const exitPaths = p.getExitPaths(room, exits, plan, roadMatrix)
+        const exitPaths = stamp ? [] : p.getExitPaths(room, exits, plan, roadMatrix)
 
         //push all paths onto big list
         const roads = p.compileRoads(controllerPath, sourcePaths, mineralPath, exitPaths)
+        const planned = {}
+        if(stamp && stamp.road){
+            for(const road of stamp.road) planned[road.x * 50 + road.y] = 1
+        }
         
         //place Csites
         for(let i = 0; i < roads.length; i++){
+            if(roads[i].roomName == room.name && planned[roads[i].x * 50 + roads[i].y]) continue
             new RoomVisual(roads[i].roomName).circle(roads[i], {fill: "#ff1111", radius: 0.1, stroke: "red"})
             p.buildConstructionSite(Game.rooms[roads[i].roomName], STRUCTURE_ROAD, roads[i])
         }

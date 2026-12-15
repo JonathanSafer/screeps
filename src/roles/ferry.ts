@@ -237,9 +237,10 @@ const rF = {
             const links = Cache[creep.room.name].links || {}
             upgradeLink = Game.getObjectById(links.upgrade)
         }
-        if (link && !link.store.energy && upgradeLink && !upgradeLink.store.energy) {
+        const upgradeEmpty = upgradeLink && upgradeLink.structureType == STRUCTURE_LINK && !upgradeLink.store.energy
+        if (link && upgradeEmpty && !link.store.energy) {
             return 13
-        } else if (link && link.store.energy > 0 && !link.cooldown) {
+        } else if (link && link.store.energy > 0 && !link.cooldown && !upgradeEmpty) {
             return 5
         }
         if(!creep.room.terminal){

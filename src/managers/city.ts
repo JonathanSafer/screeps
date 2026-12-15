@@ -15,7 +15,43 @@ import t = require("../buildings/tower")
 import template = require("../config/template")
 import types = require("../config/types")
 import u = require("../lib/utils")
+import baseArea = require("../lib/baseArea")
 import rR = require("../roles/runner")
+
+function queueWalkingMiners(spawn: StructureSpawn, creeps: Creep[]){
+    const sources = spawn.memory.sources
+    if(!sources) return
+    const list = creeps || []
+    sq.initialize(spawn)
+    const budget = spawn.room.energyAvailable
+    for(const id in sources){
+        if(!sources[id] || sources[id].roomName != spawn.room.name) continue
+        if(_.some(list, c => (c.memory.source == id || c.memory.flag == id) && cU.minerIsWorking(c)))
+            continue
+        const queued = _.find(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME && item.flag == id)
+        const normal = types.getRecipe(cN.REMOTE_MINER_NAME, spawn.room.energyCapacityAvailable, spawn.room, 0, id)
+        const affordable = types.cost(normal) > 0 && types.cost(normal) <= spawn.room.energyAvailable
+        const queueWalker = () => {
+            if(_.some(spawn.memory.sq, item => item.role == cN.REMOTE_MINER_NAME && item.flag == id && item.mobile))
+                return
+            sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, id, budget)
+            const walker = spawn.memory.sq.pop()
+            walker.mobile = true
+            walker.budget = budget
+            spawn.memory.sq.unshift(walker)
+        }
+        if(queued){
+            if(queued.mobile && affordable){
+                delete queued.mobile
+                queued.budget = null
+            } else if(!affordable)
+                queueWalker()
+            continue
+        }
+        if(affordable || Game.time % 50 != 0) continue
+        queueWalker()
+    }
+}
 
 //runCity function
 function runCity(city, creeps: Creep[]){
@@ -47,6 +83,7 @@ function runCity(city, creeps: Creep[]){
     if(Game.time % 50 == 0){
         sq.sort(spawn)
     }
+    queueWalkingMiners(spawn, creeps)
     
     let usedQueue = true
     const nextRoleInfo = sq.peekNextRole(spawn) || {} as QueuedCreep
@@ -60,14 +97,20 @@ function runCity(city, creeps: Creep[]){
     }
     
     if (nextRole) {
-        const spawned = centralSpawn.makeNextCreep(nextRole, city, unhealthyStore, nextRoleInfo.boosted,
-            nextRoleInfo.flag, nextRoleInfo.budget)
-        if (spawned && usedQueue) {
-            sq.removeNextRole(spawn)
-        } else if (spawned === null && usedQueue) {
-            const deferred = sq.removeNextRole(spawn)
-            if (deferred)
-                spawn.memory.sq.push(deferred)
+        const budget = nextRoleInfo.mobile ? (nextRoleInfo.budget || 0) : (nextRoleInfo.budget || (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable))
+        const recipe = usedQueue ? types.getRecipe(nextRole.name, budget, room, nextRoleInfo.boosted ? 3 : 0, nextRoleInfo.flag, nextRoleInfo.mobile) : null
+        if(usedQueue && !nextRoleInfo.mobile && recipe && types.cost(recipe) > room.energyAvailable && spawn.memory.sq.length > 1){
+            spawn.memory.sq.push(spawn.memory.sq.shift())
+        } else {
+            const spawned = centralSpawn.makeNextCreep(nextRole, city, unhealthyStore, nextRoleInfo.boosted,
+                nextRoleInfo.flag, nextRoleInfo.budget, nextRoleInfo.mobile)
+            if (spawned && usedQueue) {
+                sq.removeNextRole(spawn)
+            } else if (spawned === null && usedQueue) {
+                const deferred = sq.removeNextRole(spawn)
+                if (deferred)
+                    spawn.memory.sq.push(deferred)
+            }
         }
     }
 
@@ -221,14 +264,13 @@ function maybeSafeMode(city: string, hostiles: Array<Creep | PowerCreep>){
     const room = Game.spawns[city].room
     const plan = Memory.rooms[room.name].plan
     if(!plan) return
-    const minX = plan.x - template.wallDistance
-    const minY = plan.y - template.wallDistance
-    const maxX = plan.x + template.dimensions.x + template.wallDistance - 1
-    const maxY = plan.y + template.dimensions.y + template.wallDistance - 1
-    if(_.find(hostiles, h => h.pos.x > minX 
-            && h.pos.x < maxX 
-            && h.pos.y > minY
-            && h.pos.y < maxY)
+    const inside = plan.v === 2
+        ? _.find(hostiles, h => baseArea.insideBase(room, h.pos.x, h.pos.y))
+        : _.find(hostiles, h => h.pos.x > plan.x - template.wallDistance
+            && h.pos.x < plan.x + template.dimensions.x + template.wallDistance - 1
+            && h.pos.y > plan.y - template.wallDistance
+            && h.pos.y < plan.y + template.dimensions.y + template.wallDistance - 1)
+    if(inside
         && room.controller.safeModeAvailable
         && !room.controller.safeModeCooldown){
         room.controller.activateSafeMode()
@@ -300,20 +342,24 @@ function updateDefender(spawn: StructureSpawn, rcl, creeps) {
         return
     }
     const room = spawn.room
+    const hostilesHere = u.findHostileCreeps(room)
     if(spawn.memory.towersActive){
-        const hostiles = _.filter(u.findHostileCreeps(room), hostile => hostile instanceof PowerCreep || (_(hostile.body).find(part => part.boost) || rcl < 7) && 
+        const hostiles = _.filter(hostilesHere, hostile => hostile instanceof PowerCreep || (_(hostile.body).find(part => part.boost) || rcl < 7) && 
             (hostile.getActiveBodyparts(TOUGH) > 0 || hostile.body.length == 50 || rcl < 8)).length
         if(hostiles > 3){
-            //request quad from nearest ally
-            Log.info(`City ${spawn.name}: requesting quad from nearest ally`)
-            requestSupport(spawn, Math.floor(hostiles/4), rcl)
-            if(Game.time % 1500 == 0 && spawn.memory.wallMultiplier)
-                spawn.memory.wallMultiplier = Math.min(spawn.memory.wallMultiplier + .1, 20)
+            if(!_.some(hostilesHere, realQuadThreat)){
+                cU.scheduleIfNeeded(cN.DEFENDER_NAME, Math.min(Math.floor(hostiles/2), 4), true, spawn, creeps)
+            } else {
+                Log.info(`City ${spawn.name}: requesting quad from nearest ally`)
+                requestSupport(spawn, Math.floor(hostiles/4), rcl)
+                if(Game.time % 1500 == 0 && spawn.memory.wallMultiplier)
+                    spawn.memory.wallMultiplier = Math.min(spawn.memory.wallMultiplier + .1, 20)
+            }
         } else {
             cU.scheduleIfNeeded(cN.DEFENDER_NAME, Math.min(Math.floor(hostiles/2), 4), true, spawn, creeps)
         }
     }
-    if((rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
+    if(_.some(hostilesHere, realQuadThreat) && (rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
         requestSupport(spawn, 1, rcl)
 }
 
@@ -352,7 +398,11 @@ function updateMiner(creeps: Creep[], rcl8: boolean, memory: SpawnMemory, spawn:
         return
     }
     for(const sourceId in memory.sources){
-        cU.scheduleIfNeeded(cN.REMOTE_MINER_NAME, 1, false, spawn, creeps, sourceId)
+        const src = memory.sources[sourceId]
+        const counted = src && src.roomName == spawn.room.name
+            ? _.filter(creeps, c => c.memory.role != cN.REMOTE_MINER_NAME || (c.memory.source != sourceId && c.memory.flag != sourceId) || cU.minerIsWorking(c))
+            : creeps
+        cU.scheduleIfNeeded(cN.REMOTE_MINER_NAME, 1, false, spawn, counted, sourceId)
     }     
 }
 
@@ -406,8 +456,42 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         const capacity = bank.store.getCapacity()
         if(rcl < 6 && Game.gcl.level <= 2)//keep us from saving energy in early game
             money += capacity * 0.2
+        if(rcl >= 4 && !room.storage){
+            const upgradeStruct = link.getUpgradeLink(room) as StructureLink | StructureContainer | false
+            const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
+            if(upgradeStruct && upgradeEnergy > 0){
+                const upgradeLinkPos = link.getUpgradeLinkPos(room) || controller.pos
+                let spots = 0
+                for (let i = -1; i <= 1; i++) {
+                    for (let j = -1; j <= 1; j++) {
+                        const testPos = new RoomPosition(upgradeLinkPos.x + i, upgradeLinkPos.y + j, upgradeLinkPos.roomName)
+                        if (!roomU.isPositionBlocked(testPos) && testPos.inRangeTo(controller.pos, 3))
+                            spots++
+                    }
+                }
+                let needed = 1
+                if(upgradeStruct.structureType == STRUCTURE_CONTAINER){
+                    const held = upgradeStruct.store.getCapacity(RESOURCE_ENERGY)
+                    if(held && upgradeEnergy > held / 2)
+                        needed = 2
+                }
+                needed = Math.min(needed, spots)
+                if(needed > 0)
+                    cU.scheduleIfNeeded(cN.UPGRADER_NAME, needed, false, Game.spawns[city], creeps)
+                if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2)
+                    cU.scheduleIfNeeded(cN.UPGRADER_NAME, 1, false, Game.spawns[city], creeps)
+                return
+            }
+        }
         if(capacity < CONTAINER_CAPACITY){
-            if(!builders)
+            // A queued builder is not building. Don't hold GCL for one that isn't out.
+            // A full controller container still feeds one upgrader while builders work. Skip only when nothing is stored.
+            const upgradeStruct = link.getUpgradeLink(room) as StructureLink | StructureContainer | false
+            const upgradeEnergy = (upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]) || 0
+            const hasEnergy = bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0
+            const builderOut = _.some(creeps, c => c.memory.role == cN.BUILDER_NAME)
+            const upgraderOut = _.some(creeps, c => c.memory.role == cN.UPGRADER_NAME)
+            if(!upgraderOut && (hasEnergy || !builderOut || (rcl >= 4 && room.energyAvailable >= 300)))
                 cU.scheduleIfNeeded(cN.UPGRADER_NAME,1, false, Game.spawns[city], creeps)
             return
         }
@@ -429,7 +513,12 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
                 }
             }
         }
-        const upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
+        const upgradeStruct = link.getUpgradeLink(room)
+        const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
+        let upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
+        // Builders subtract the request to zero. Keep one upgrader when the bank or controller container actually holds energy.
+        if(upgraderSpots > 0 && upgradersNeeded < 1 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0 || (rcl >= 4 && room.energyAvailable >= 300)))
+            upgradersNeeded = 1
         cU.scheduleIfNeeded(cN.UPGRADER_NAME, upgradersNeeded, rcl >= 6, Game.spawns[city], creeps)
         if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2){
             cU.scheduleIfNeeded(cN.UPGRADER_NAME, 1, rcl >= 6, Game.spawns[city], creeps)
@@ -494,9 +583,12 @@ function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
                 spawn.memory.wallMultiplier = Math.min(spawn.memory.wallMultiplier + .1, 10)
             const minHits = _.min(walls, wall => wall.hits).hits
             const defenseMode = !spawn.room.controller.safeMode && spawn.room.controller.safeModeCooldown
-            const wallHeight = Game.gcl.level < settings.wallHeightGCL ? settings.wallHeight[Math.min(rcl - 1, 3)] : settings.wallHeight[rcl - 1] *  spawn.memory.wallMultiplier
-            if(minHits < wallHeight || defenseMode){
-                cU.scheduleIfNeeded(cN.BUILDER_NAME, 3, rcl >= 6, spawn, creeps)
+            const early = Game.gcl.level < settings.wallHeightGCL
+            const wallHeight = early ? settings.wallHeight[Math.min(rcl - 1, 3)] : settings.wallHeight[rcl - 1] *  spawn.memory.wallMultiplier
+            // Decay of a few thousand hits should not keep a crew on the payroll.
+            const hire = early ? minHits < wallHeight - 5000 : (minHits < wallHeight || defenseMode)
+            if(hire && totalSites == 0){
+                cU.scheduleIfNeeded(cN.BUILDER_NAME, early ? 1 : 3, rcl >= 6, spawn, creeps)
                 return
             }
         }
@@ -712,9 +804,11 @@ function updateRemotes(city: string, myCreeps: Creep[]){
                 }
             }
             if (u.isSKRoom(remotes[i])){
-                //if room is under rcl7 spawn a quad
                 if (spawn.room.controller.level < 7){
-                    cU.scheduleIfNeeded(cN.QUAD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
+                    const quadRecipe = types.getRecipe(cN.QUAD_NAME, spawn.room.energyCapacityAvailable, spawn.room)
+                    if(spawn.room.controller.level >= 6 && remoteQuadThreat(Game.rooms[remotes[i]])
+                        && types.cost(quadRecipe) <= spawn.room.energyAvailable)
+                        cU.scheduleIfNeeded(cN.QUAD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
                 } else {
                     cU.scheduleIfNeeded(cN.SK_GUARD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
                     if (Game.rooms[remotes[i]]) {
@@ -739,8 +833,7 @@ function updateRemotes(city: string, myCreeps: Creep[]){
                     && (!controller.reservation 
                         || controller.reservation.ticksToEnd < 2000 
                         || controller.reservation.username != settings.username)){
-                    const reserversNeeded = spawn.room.energyCapacityAvailable >= reserverCost * 2 || roomU.countMiningSpots(controller.pos) < 2 ? 1 : 2
-                    cU.scheduleIfNeeded(cN.RESERVER_NAME, reserversNeeded, false, spawn, myCreeps, remotes[i], 100)
+                    cU.scheduleIfNeeded(cN.RESERVER_NAME, 1, false, spawn, myCreeps, remotes[i], 100)
                 }
             }
             if(defcon == 2){
@@ -748,10 +841,32 @@ function updateRemotes(city: string, myCreeps: Creep[]){
             }
             if(defcon == 3){
                 cU.scheduleIfNeeded(cN.HARASSER_NAME, 2, false, spawn, myCreeps, remotes[i], 300)
-                cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
+                const quadRecipe = types.getRecipe(cN.QUAD_NAME, spawn.room.energyCapacityAvailable, spawn.room)
+                if(spawn.room.controller.level >= 6 && remoteQuadThreat(Game.rooms[remotes[i]])
+                    && types.cost(quadRecipe) <= spawn.room.energyAvailable){
+                    cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
+                }
             }
         }
     }
+}
+
+function fightingHostile(hostile){
+    return hostile instanceof Creep && (hostile.getActiveBodyparts(ATTACK) > 0
+        || hostile.getActiveBodyparts(RANGED_ATTACK) > 0
+        || hostile.getActiveBodyparts(HEAL) > 0
+        || hostile.getActiveBodyparts(WORK) > 0)
+}
+
+function realQuadThreat(hostile){
+    return fightingHostile(hostile) && hostile.owner.username != "Invader" && hostile.owner.username != "Source Keeper"
+}
+
+function remoteQuadThreat(room: Room){
+    if(!room) return false
+    const core = _.find(room.find(FIND_HOSTILE_STRUCTURES), s => s.structureType == STRUCTURE_INVADER_CORE && (s as StructureInvaderCore).level >= 1)
+    if(core) return true
+    return _.some(u.findHostileCreeps(room), realQuadThreat)
 }
 
 function updateDEFCON(remote, harasserSize){

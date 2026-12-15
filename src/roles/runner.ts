@@ -83,6 +83,7 @@ const rR = {
             rR.runTug(creep)
             return
         }
+        if (rR.pullStrandedMiner(creep)) return
         // notice if there's stuff next to you before wandering off!  
         if (Game.cpu.bucket > 9500 || Game.time % 2) {
             actions.notice(creep) // cost: 15% when running, so 7% now
@@ -239,6 +240,25 @@ const rR = {
             creep.memory.pullee = pullee.id
             pullee.memory.paired = creep.id
         }
+    },
+
+    // A full runner was ignoring static miners stuck off their source.
+    pullStrandedMiner: function(creep: Creep){
+        if(creep.memory.tug || creep.getActiveBodyparts(MOVE) == 0) return false
+        const spawn = Game.spawns[creep.memory.city]
+        if(!spawn || creep.room.name != spawn.room.name) return false
+        const pullee = _.find(creep.room.find(FIND_MY_CREEPS), (c: Creep) => {
+            if(c.memory.role != cN.REMOTE_MINER_NAME || c.memory.paired || c.getActiveBodyparts(MOVE) > 0) return false
+            const pos = c.memory.sourcePos
+            if(!c.memory.destination || !pos || pos.roomName != creep.room.name) return false
+            return Math.max(Math.abs(c.pos.x - pos.x), Math.abs(c.pos.y - pos.y)) > 1
+        })
+        if(!pullee) return false
+        creep.memory.tug = true
+        creep.memory.pullee = pullee.id
+        pullee.memory.paired = creep.id
+        rR.runTug(creep)
+        return true
     },
 
     runDelivery: function(creep: Creep) {

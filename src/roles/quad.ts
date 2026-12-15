@@ -152,6 +152,7 @@ const rQ = {
                 } else {
                     startPos = _.find(creep.room.find(FIND_EXIT), pos => matrix.get(pos.x,pos.y) == 2)
                 }
+                if(!startPos) return
                 const path = PathFinder.search(startPos, {pos: new RoomPosition(25, 25, creep.pos.roomName), range: 1},
                     {maxRooms: 1, roomCallback: function() { return matrix }}).path
                 //TODO: if path is less than 2 in length, find a new startPos and try again

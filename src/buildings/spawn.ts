@@ -8,17 +8,17 @@ import rT = require("../roles/transporter")
 import rR = require("../roles/runner")
 
 const centralSpawn = {
-    makeNextCreep: function(role: CreepRole, city: string, unhealthyStore=false, creepWantsBoosts=false, flag = null, budget = null) {
+    makeNextCreep: function(role: CreepRole, city: string, unhealthyStore=false, creepWantsBoosts=false, flag = null, budget = null, mobile = false) {
         const room = Game.spawns[city].room
         if(Memory.flags.claim && Memory.flags.claim.roomName == room.name)
             return true
        
-        const energyToSpend = budget || 
-            (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable)
+        const energyToSpend = mobile ? (budget || 0) : (budget || 
+            (unhealthyStore ? room.energyAvailable : room.energyCapacityAvailable))
     
         const boostTier = creepWantsBoosts ? boosts.getBoostRank(role.actions, room) : 0
     
-        const recipe = types.getRecipe(role.name, energyToSpend, room, boostTier, flag)
+        const recipe = types.getRecipe(role.name, energyToSpend, room, boostTier, flag, mobile)
         const spawns = room.find(FIND_MY_SPAWNS)
         if(!Memory.counter){
             Memory.counter = 0
@@ -57,6 +57,8 @@ const centralSpawn = {
     makeEmergencyCreeps: function(extensions, creeps: Creep[], city, rcl8, emergency) {
         const checkTime = rcl8 ? 200 : 50
         const memory = Game.spawns[city].memory
+        if(Memory.flags.claim && Memory.flags.claim.roomName == Game.spawns[city].room.name)
+            return
     
         if (emergency || Game.time % checkTime == 0 && extensions >= 1) {
             if (_.filter(creeps, creep => creep.memory.role == rM.name).length < 1 && memory[rM.name] > 0){

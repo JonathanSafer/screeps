@@ -3,7 +3,7 @@ import { cN } from "../lib/creepNames"
 import roomU = require("../lib/roomUtils")
 import settings = require("./settings")
 
-function getRecipe(type: cN, energyAvailable: number, room: Room, boostTier?: number, flagName?: string){
+function getRecipe(type: cN, energyAvailable: number, room: Room, boostTier?: number, flagName?: string, mobile?: boolean){
     const energy = energyAvailable || 0
     const rcl = room.controller.level
 
@@ -23,7 +23,7 @@ function getRecipe(type: cN, energyAvailable: number, room: Room, boostTier?: nu
     case cN.RUNNER_NAME:
         return runnerBody(energy, rcl, flagName)
     case cN.REMOTE_MINER_NAME:
-        return minerBody(energy, rcl, room, flagName as Id<Source>)
+        return minerBody(energy, rcl, room, flagName as Id<Source>, mobile)
     case cN.UPGRADER_NAME:
         return upgraderBody(energy, rcl, room)
     case cN.TRANSPORTER_NAME:
@@ -174,12 +174,29 @@ function pMinerBody(boosted){
     return body([20, 20], [MOVE, ATTACK])
 }
 
-function minerBody(energyAvailable: number, rcl: number, room: Room, flag: Id<Source> | string) {
+function minerBody(energyAvailable: number, rcl: number, room: Room, flag: Id<Source> | string, mobile?: boolean) {
+    if(mobile){
+        const spend = Math.max(energyAvailable || 0, 150)
+        let works = 1
+        while(works < 6 && (works + 1) * 100 + 50 <= spend)
+            works++
+        const carry = works * 100 + 100 <= spend ? 1 : 0
+        return body([works, carry, 1], [WORK, CARRY, MOVE])
+    }
     if(Game.time > 15000)
         energyAvailable = Math.max(energyAvailable, 300)
-    let works = Math.floor((energyAvailable) / BODYPART_COST[WORK])
     let pc = null
-    const roomType = roomU.getMiningRoomType(flag)
+    let roomType = roomU.getMiningRoomType(flag)
+    const home = Game.spawns[room.name + "0"]
+    const spot = home && home.memory.sources && flag && home.memory.sources[flag as string]
+    if (spot && spot.roomName == room.name) roomType = roomU.miningRoomType.LOCAL
+    // At RCL 4 a stressed spawn priced a home miner off energyAvailable (~300) and left it at 3 WORK.
+    // Earlier than that the room is rarely full, so wait for capacity and the miner never spawns.
+    const capacity = room && room.energyCapacityAvailable
+    const roomFull = capacity > 0 && room.energyAvailable >= capacity
+    if(!mobile && roomType == roomU.miningRoomType.LOCAL && rcl >= 4 && capacity > 0 && (room.storage || roomFull))
+        energyAvailable = Math.max(energyAvailable, Math.min(capacity, 650))
+    let works = Math.floor((energyAvailable) / BODYPART_COST[WORK])
     if (rcl < 3 && roomType != roomU.miningRoomType.LOCAL) {
         return body([3], [WORK])
     }
@@ -221,6 +238,7 @@ function upgraderBody(energyAvailable, rcl, room) {
             if (energyAvailable < BODYPART_COST[CARRY] * carries)
                 return []
             const works = Math.min(Math.floor((energyAvailable - (BODYPART_COST[CARRY] * carries)) / BODYPART_COST[WORK]), MAX_CREEP_SIZE - carries)
+            if(works < 1) return []
             return body([works, carries], [WORK, CARRY])
         }
     }

@@ -3,6 +3,7 @@ import rU = require("./roomUtils")
 import { MoveStatus } from "./creepUtils"
 import settings = require("../config/settings")
 import template = require("../config/template")
+import baseArea = require("./baseArea")
 
 const m = {
     BoundingBox: class {
@@ -418,6 +419,11 @@ const m = {
     getBoundingBox: function(room) {
         if (!room.memory.plan) {
             return
+        }
+        if(room.memory.plan.v === 2){
+            const bounds = baseArea.protectedBounds(room)
+            if(!bounds) return
+            return new m.BoundingBox(bounds.top, bounds.left, bounds.bottom, bounds.right)
         }
         const top = room.memory.plan.y
         const left = room.memory.plan.x

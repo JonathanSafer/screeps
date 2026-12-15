@@ -149,6 +149,7 @@ declare global {
         nextCheckTime?: number
         path?: string
         repair?: Id<Structure>
+        rampart?: Id<Structure>
         pullee?: Id<Creep>
         target?: Id<RoomObject> // overused
         mode?: number // replaces target for some creeps
@@ -177,8 +178,10 @@ declare global {
         role?: cN
         destination?: RoomPosition
         sourcePos?: RoomPosition
+        pullSince?: number
         tug?: boolean
         juicer?: boolean
+        upkeep?: boolean
     }
     interface PowerCreepMemory { 
         state?: number
@@ -239,6 +242,14 @@ declare global {
             x?: number
             y?: number
             roomName?: string
+            v?: number
+            fail?: number
+            cut?: string
+            cutFail?: number
+            gates?: string
+            ramps?: string
+            buildings?: { [type: string]: { x: number, y: number }[] }
+            upgrade?: { x: number, y: number }
         }
         city?: string
         rcl?: number
@@ -250,6 +261,7 @@ declare global {
         budget?: number
         priority?: number
         spawnTime?: number
+        mobile?: boolean
     }
     interface SourceMemory {
         roomName?: string

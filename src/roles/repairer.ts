@@ -2,6 +2,7 @@ import u = require("../lib/utils")
 import motion = require("../lib/motion")
 import rB = require("./builder")
 import rR = require("./runner")
+import settings = require("../config/settings")
 import { cN, BodyType } from "../lib/creepNames"
 
 const rRe = {
@@ -65,7 +66,12 @@ const rRe = {
     },
 
     closeRepair: function(creep: Creep){
-        const target = _.find(creep.pos.findInRange(FIND_STRUCTURES, 3), s => s.hits && s.hitsMax - s.hits > creep.memory.repPower)
+        const cap = Game.gcl.level < settings.wallHeightGCL ? settings.wallHeight[3] : Infinity
+        const target = _.find(creep.pos.findInRange(FIND_STRUCTURES, 3), s => {
+            if(!s.hits || s.hitsMax - s.hits <= creep.memory.repPower) return false
+            if((s.structureType == STRUCTURE_WALL || s.structureType == STRUCTURE_RAMPART) && s.hits >= cap) return false
+            return true
+        })
         if(target){
             creep.repair(target)
         } else {

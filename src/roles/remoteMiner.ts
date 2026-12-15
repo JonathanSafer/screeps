@@ -54,6 +54,8 @@ const rM = {
                 creep.memory.container = null
             }
         } else if(source.energy > 0){
+            if(creep.getActiveBodyparts(MOVE) && creep.store.getUsedCapacity(RESOURCE_ENERGY) && !creep.store.getFreeCapacity(RESOURCE_ENERGY))
+                creep.drop(RESOURCE_ENERGY)
             creep.harvest(source)
         }
         if(Game.time % settings.minerUpdateTime == 0){
@@ -72,6 +74,9 @@ const rM = {
     },
 
     checkRespawn: function(creep: Creep) {
+        const pos = creep.memory.sourcePos
+        if(creep.getActiveBodyparts(MOVE) == 0 && pos && (creep.pos.roomName != pos.roomName || Math.max(Math.abs(creep.pos.x - pos.x), Math.abs(creep.pos.y - pos.y)) > 1))
+            return
         if(creep.ticksToLive == creep.memory.spawnBuffer + (creep.body.length * CREEP_SPAWN_TIME)) {
             const spawn = Game.spawns[creep.memory.city]
             const creeps = u.splitCreepsByCity()[creep.memory.city]
@@ -149,6 +154,14 @@ const rM = {
             if(!creep.memory.destination 
                 || new RoomPosition(creep.memory.destination.x, creep.memory.destination.y, creep.memory.destination.roomName).isEqualTo(creep.memory.sourcePos.x, creep.memory.sourcePos.y))
                 creep.memory.destination = rM.getDestination(creep, source)
+            const pos = creep.memory.sourcePos
+            const spawn = Game.spawns[creep.memory.city]
+            if(pos && spawn && pos.roomName == spawn.room.name){
+                const onTile = creep.pos.roomName == pos.roomName
+                    && Math.max(Math.abs(creep.pos.x - pos.x), Math.abs(creep.pos.y - pos.y)) <= 1
+                if(onTile || creep.memory.paired) delete creep.memory.pullSince
+                else if(!creep.memory.pullSince) creep.memory.pullSince = Game.time
+            }
             return
         }
         if(!source){
@@ -202,6 +215,7 @@ const rM = {
         //look for empty space to mine
         for(let i = source.pos.x - 1; i <= source.pos.x + 1; i++){
             for(let j = source.pos.y - 1;j <= source.pos.y + 1; j++){
+                if(i == source.pos.x && j == source.pos.y) continue
                 if(!rM.isPositionBlockedMiner(new RoomPosition(i, j, source.pos.roomName)))
                     return new RoomPosition(i, j, source.pos.roomName)
             }
@@ -230,7 +244,7 @@ const rM = {
             if((lookObject.type == LOOK_TERRAIN 
                 && lookObject[LOOK_TERRAIN] == "wall")//no constant for wall atm
                 || (lookObject.type == LOOK_STRUCTURES
-                && OBSTACLE_OBJECT_TYPES[lookObject[LOOK_STRUCTURES].structureType])
+                && _.contains(OBSTACLE_OBJECT_TYPES, lookObject[LOOK_STRUCTURES].structureType))
                 || (lookObject.type == LOOK_CREEPS
                     && (!lookObject[LOOK_CREEPS].my 
                         || (lookObject[LOOK_CREEPS].memory.role == cN.REMOTE_MINER_NAME) && lookObject[LOOK_CREEPS].ticksToLive > 100))) {
