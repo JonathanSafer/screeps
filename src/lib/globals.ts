@@ -4,15 +4,12 @@ import rp = require("../managers/roomplan")
 import u = require("./utils")
 import { cN } from "./creepNames"
 import { simpleAllies } from "../managers/swcTrading"
+import log = require("./log")
 
 global.Tmp = {}
 global.T = function() { return `Time: ${Game.time}` }
 global.Cache = { roomData: {} }
-global.Log = {}
-Log.info = function(text) { console.log(`<p style="color:yellow">[INFO] ${Game.time}: ${text}</p>`) }
-Log.error = function(text) { console.log(`<p style="color:red">[ERROR] ${Game.time}: ${text}</p>`) }
-Log.warning = function(text) { console.log(`<p style="color:orange">[WARNING] ${Game.time}: ${text}</p>`) }
-Log.console = function(text) { console.log(`<p style="color:green">[CONSOLE] ${Game.time}: ${text}</p>`) }
+global.Log = log
 
 global.AddAlly = function(username: string) {
     Memory.settings.allies.push(username)

@@ -192,7 +192,7 @@ class SimpleAllies {
         }
 
         if (!Memory.settings.allySegmentID) {
-            Log.warning("Failed to find an ally segment ID for simpleAllies, set one using 'SetAllySegment(int segmentID)'")
+            Log.debug("Failed to find an ally segment ID for simpleAllies, set one using 'SetAllySegment(int segmentID)'")
             return
         }
 

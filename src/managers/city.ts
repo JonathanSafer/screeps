@@ -413,7 +413,7 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         }
         const energyMultiplier = rcl > 2 ? 2 : 4
         const upgradersRequested = room.storage ? Math.floor(Math.pow((money/capacity) * 4, 8)) : Math.floor((storedEnergy*energyMultiplier/capacity))
-        Log.info(`City ${city}: stored energy: ${storedEnergy}, upgraders requested: ${upgradersRequested}`)
+        Log.debug(() => `City ${city}: stored energy: ${storedEnergy}, upgraders requested: ${upgradersRequested}`)
         const upgradeLinkPos = link.getUpgradeLinkPos(room) || controller.pos
         let upgraderSpots = 0
         for (let i = -1; i <= 1; i++) {
@@ -471,7 +471,7 @@ function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
             }
             const upgraders = _.filter(creeps, c => c.memory.role == cN.UPGRADER_NAME).length
             const buildersNeeded = Math.max(Math.floor(energyStore*2/CONTAINER_CAPACITY) - upgraders, 3)
-            Log.info(`City ${spawn.name}: stored energy: ${energyStore}, builders requested: ${buildersNeeded}`)
+            Log.debug(() => `City ${spawn.name}: stored energy: ${energyStore}, builders requested: ${buildersNeeded}`)
             cU.scheduleIfNeeded(cN.BUILDER_NAME, buildersNeeded, rcl >= 6, spawn, creeps)
         } else {
             cU.scheduleIfNeeded(cN.BUILDER_NAME, settings.max.builders, rcl >= 6, spawn, creeps)
@@ -673,7 +673,7 @@ function updateRemotes(city: string, myCreeps: Creep[]){
             Log.info(`Remote ${worstRemote.roomName} removed from ${spawn.room.name}`)
             rp.removeRemote(worstRemote.roomName, spawn.room.name)
         } else {
-            Log.info("No remotes to remove")
+            Log.debug("No remotes to remove")
         }
     }
     if(Game.time % 10 == 3){
