@@ -143,6 +143,20 @@ function upgradeContainer(controller: Tile, isOpen: (x: number, y: number) => bo
     return best
 }
 
+function addSourceKeepout(reserve: Set<number>, sources: Tile[], isOpen: (x: number, y: number) => boolean) {
+    for (const source of sources) {
+        for (let y = source.y - 2; y <= source.y + 2; y++) {
+            for (let x = source.x - 2; x <= source.x + 2; x++) {
+                if (openTile(isOpen, x, y) && reach(source, x, y) <= 2) reserve.add(key(x, y))
+            }
+        }
+    }
+}
+
+function nearMineral(mineral: Tile | null | undefined, x: number, y: number) {
+    return !!mineral && reach(mineral, x, y) <= 1
+}
+
 function reserveAround(controller: Tile, container: Tile, isOpen: (x: number, y: number) => boolean) {
     const reserve = new Set<number>()
     for (let y = controller.y - 4; y <= controller.y + 4; y++) {
@@ -254,8 +268,8 @@ function layPath(from: Tile, goal: (x: number, y: number) => boolean, stepOk: (x
     return true
 }
 
-function linkOutside(placed: Placed, used: Set<number>, reserve: Set<number>, container: Tile, sources: Tile[], isOpen: (x: number, y: number) => boolean) {
-    stripReserveRoads(placed, used, reserve)
+function linkOutside(placed: Placed, used: Set<number>, roadBlock: Set<number>, keepout: Set<number>, container: Tile, sources: Tile[], isOpen: (x: number, y: number) => boolean) {
+    stripReserveRoads(placed, used, keepout)
     const spawn = placed.spawn[0]
     const deliveries: Tile[] = []
     for (const [dx, dy] of STEPS) {
@@ -266,7 +280,7 @@ function linkOutside(placed: Placed, used: Set<number>, reserve: Set<number>, co
     deliveries.sort((a, b) => Math.max(Math.abs(a.x - spawn.x), Math.abs(a.y - spawn.y)) - Math.max(Math.abs(b.x - spawn.x), Math.abs(b.y - spawn.y)))
     const roadOk = (x: number, y: number, goalX: number, goalY: number) => {
         if (x === goalX && y === goalY) return openTile(isOpen, x, y)
-        if (!openTile(isOpen, x, y) || reserve.has(key(x, y))) return false
+        if (!openTile(isOpen, x, y) || roadBlock.has(key(x, y))) return false
         if (!used.has(key(x, y))) return true
         return !!placed.road && placed.road.some(tile => tile.x === x && tile.y === y)
     }
@@ -274,7 +288,7 @@ function linkOutside(placed: Placed, used: Set<number>, reserve: Set<number>, co
         if (layPath(spawn, (x, y) => x === delivery.x && y === delivery.y, (x, y) => roadOk(x, y, delivery.x, delivery.y), placed, used)) break
     }
     for (const source of sources) {
-        layPath(spawn, (x, y) => reach(source, x, y) <= 1 && !reserve.has(key(x, y)), (x, y) => roadOk(x, y, -1, -1), placed, used)
+        layPath(spawn, (x, y) => reach(source, x, y) <= 1 && openTile(isOpen, x, y), (x, y) => roadOk(x, y, -1, -1), placed, used)
     }
 }
 
@@ -371,12 +385,38 @@ function placeRoads(group: Piece[], dx: number, dy: number, isOpen: (x: number, 
     }
 }
 
-function nearestOpen(origin: Tile, isOpen: (x: number, y: number) => boolean, used: Set<number>, limit: number) {
+function blocksSpawn(placed: Placed, x: number, y: number) {
+    for (const type of Object.keys(placed)) {
+        if (type === "road") continue
+        if (placed[type].some(tile => tile.x === x && tile.y === y)) return true
+    }
+    return false
+}
+
+function spawnStaysOpen(placed: Placed, terrainOpen: (x: number, y: number) => boolean, block: Tile) {
+    if (!placed.spawn) return true
+    for (const spawn of placed.spawn) {
+        if (Math.max(Math.abs(spawn.x - block.x), Math.abs(spawn.y - block.y)) > 1) continue
+        let open = 0
+        for (const [dx, dy] of STEPS) {
+            const x = spawn.x + dx
+            const y = spawn.y + dy
+            if (x === block.x && y === block.y) continue
+            if (!terrainOpen(x, y) || blocksSpawn(placed, x, y)) continue
+            open++
+        }
+        if (open < 2) return false
+    }
+    return true
+}
+
+function nearestOpen(origin: Tile, isOpen: (x: number, y: number) => boolean, used: Set<number>, limit: number, placed: Placed, terrainOpen: (x: number, y: number) => boolean) {
     let best = null
     let bestDistance = Infinity
     for (let y = 1; y < 49; y++) {
         for (let x = 1; x < 49; x++) {
             if (!openTile(isOpen, x, y) || used.has(key(x, y))) continue
+            if (!spawnStaysOpen(placed, terrainOpen, { x, y })) continue
             const distance = Math.max(Math.abs(x - origin.x), Math.abs(y - origin.y))
             if (distance > limit || distance >= bestDistance) continue
             best = { x, y }
@@ -405,11 +445,24 @@ function complete(placed: Placed) {
     return true
 }
 
-export function planLayout(isOpen: (x: number, y: number) => boolean, sources: Tile[], controller: Tile, fixedSpawn?: Tile) {
+function sourceEdge(source: Tile, isOpen: (x: number, y: number) => boolean) {
+    const seeds: Tile[] = []
+    for (let y = source.y - 4; y <= source.y + 4; y++) {
+        for (let x = source.x - 4; x <= source.x + 4; x++) {
+            const distance = reach(source, x, y)
+            if (distance >= 3 && distance <= 4 && openTile(isOpen, x, y)) seeds.push({ x, y })
+        }
+    }
+    return seeds
+}
+
+export function planLayout(isOpen: (x: number, y: number) => boolean, sources: Tile[], controller: Tile, fixedSpawn?: Tile, mineral?: Tile | null) {
     const terrainOpen = isOpen
     const container = upgradeContainer(controller, terrainOpen)
     const reserve = reserveAround(controller, container, terrainOpen)
-    const aroundBase = (x: number, y: number) => terrainOpen(x, y) && x >= EDGE && y >= EDGE && x <= 49 - EDGE && y <= 49 - EDGE && !reserve.has(key(x, y))
+    const roadBlock = new Set(reserve)
+    addSourceKeepout(reserve, sources, terrainOpen)
+    const aroundBase = (x: number, y: number) => terrainOpen(x, y) && x >= EDGE && y >= EDGE && x <= 49 - EDGE && y <= 49 - EDGE && !reserve.has(key(x, y)) && !nearMineral(mineral, x, y)
     let lockedFull = null
     let lockedCore = null
     if (fixedSpawn) {
@@ -428,8 +481,8 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     let controllerField: Int16Array = null
     const travel = () => {
         if (!sourceFields) {
-            sourceFields = sources.map(source => walkDistance(aroundTravel, source))
-            controllerField = walkFrom(aroundTravel, outsideReserve(controller, reserve, terrainOpen))
+            sourceFields = sources.map(source => walkFrom(aroundTravel, sourceEdge(source, aroundTravel)))
+            controllerField = walkFrom(aroundTravel, outsideReserve(controller, roadBlock, terrainOpen))
         }
         return { sourceFields, controllerField }
     }
@@ -448,13 +501,14 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     if (fullAnchor) {
         occupy(fullAnchor, structures, placed, used)
         occupy(fullAnchor, roads, placed, used)
-        if (container) linkOutside(placed, used, reserve, container, sources, terrainOpen)
+        if (container) linkOutside(placed, used, roadBlock, reserve, container, sources, terrainOpen)
         return { anchor: fullAnchor, buildings: placed, mode: "full" as const, counts: counts(placed), upgrade: container }
     }
     const coreAnchor = coreCandidate
     if (!coreAnchor) return null
     occupy(coreAnchor, core, placed, used)
     placeRoads(core, coreAnchor.x, coreAnchor.y, open, placed, used)
+    if (container) linkOutside(placed, used, roadBlock, reserve, container, sources, terrainOpen)
     const extensionBlock = placeShape(extensions, placed.storage[0], open, used)
     if (extensionBlock && extensionBlock.distance <= 12) {
         for (const tile of extensionBlock.tiles) addTile(placed, "extension", tile, used)
@@ -462,7 +516,7 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     } else {
         const storage = placed.storage[0]
         for (let i = placed.extension.length; i < REQUIRED.extension; i++) {
-            const tile = nearestOpen(storage, open, used, 48)
+            const tile = nearestOpen(storage, open, used, 48, placed, terrainOpen)
             if (!tile) return null
             addTile(placed, "extension", tile, used)
         }
@@ -473,11 +527,11 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
         placeRoads(labs, labBlock.dx, labBlock.dy, open, placed, used)
     } else {
         const storage = placed.storage[0]
-        const first = nearestOpen(storage, open, used, 48)
+        const first = nearestOpen(storage, open, used, 48, placed, terrainOpen)
         if (!first) return null
         addTile(placed, "lab", first, used)
         for (let i = 1; i < REQUIRED.lab; i++) {
-            const tile = nearestOpen(placed.lab[0], open, used, 48)
+            const tile = nearestOpen(placed.lab[0], open, used, 48, placed, terrainOpen)
             if (!tile) return null
             addTile(placed, "lab", tile, used)
         }
@@ -488,13 +542,12 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
         placeRoads(towers, towerBlock.dx, towerBlock.dy, open, placed, used)
     } else {
         for (let i = 0; i < REQUIRED.tower; i++) {
-            const tile = nearestOpen(placed.storage[0], open, used, 48)
+            const tile = nearestOpen(placed.storage[0], open, used, 48, placed, terrainOpen)
             if (!tile) return null
             addTile(placed, "tower", tile, used)
         }
     }
     if (!complete(placed)) return null
-    if (container) linkOutside(placed, used, reserve, container, sources, terrainOpen)
     return { anchor: coreAnchor, buildings: placed, mode: "stamps" as const, counts: counts(placed), upgrade: container }
 }
 
@@ -505,11 +558,11 @@ export function planRoom(
     mineral: Tile | null,
     fixedSpawn?: Tile
 ) {
-    void mineral
     return planLayout(
         (x, y) => x > 0 && y > 0 && x < 49 && y < 49 && (terrain.get(x, y) & 1) === 0,
         sources,
         controller,
-        fixedSpawn
+        fixedSpawn,
+        mineral
     )
 }
