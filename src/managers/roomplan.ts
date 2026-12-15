@@ -221,6 +221,7 @@ const p = {
         const memory = spawn.memory
         const spawnFreeTime = memory.spawnAvailability
         if(spawnFreeTime < settings.spawnFreeTime) return null
+        if(spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] < settings.energy.repair) return null
         let distance = 1
         const roomCoords = u.roomNameToPos(city.name)
         while(!remote){
@@ -866,6 +867,35 @@ const p = {
         }
     },
 
+    buildStorageLink: function(room: Room){
+        const storage = room.storage
+        if(!storage) return
+        if(_.find(storage.pos.findInRange(FIND_STRUCTURES, 2), s => s.structureType == STRUCTURE_LINK)) return
+        if(_.find(storage.pos.findInRange(FIND_MY_CONSTRUCTION_SITES, 2), s => s.structureType == STRUCTURE_LINK)) return
+        const planned = room.memory.plan && room.memory.plan.buildings && room.memory.plan.buildings.link
+        if(planned){
+            for(const spot of planned){
+                if(Math.max(Math.abs(spot.x - storage.pos.x), Math.abs(spot.y - storage.pos.y)) <= 2){
+                    p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(spot.x, spot.y, room.name))
+                    return
+                }
+            }
+        }
+        const terrain = Game.map.getRoomTerrain(room.name)
+        for(let dx = -1; dx <= 1; dx++){
+            for(let dy = -1; dy <= 1; dy++){
+                if(!dx && !dy) continue
+                const x = storage.pos.x + dx
+                const y = storage.pos.y + dy
+                if(terrain.get(x, y) & TERRAIN_MASK_WALL) continue
+                const blocked = _.find(room.lookForAt(LOOK_STRUCTURES, x, y), s => s.structureType != STRUCTURE_ROAD && s.structureType != STRUCTURE_RAMPART)
+                if(blocked) continue
+                p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(x, y, room.name))
+                return
+            }
+        }
+    },
+
     buildControllerLink: function(room: Room, rcl: number) {
         const spawn = Game.spawns[room.name + "0"]
         if(!spawn) return
@@ -884,6 +914,7 @@ const p = {
                         item[LOOK_STRUCTURES].destroy()
                 }
                 p.buildConstructionSite(room, STRUCTURE_LINK, new RoomPosition(Math.floor(pos/50), pos%50, room.name))
+                p.buildStorageLink(room)
             }
             return
         }

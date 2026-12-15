@@ -78,9 +78,9 @@ const rU = {
 
     getEnergy: function(creep){
         const link = rU.getUpgradeLink(creep) as StructureLink | StructureContainer
-        if(link){
+        if(link && link.store[RESOURCE_ENERGY] > 0){
             actions.withdraw(creep, link)
-            if(link && link.structureType == STRUCTURE_CONTAINER && link.pos.isNearTo(creep.pos) && link.pos.inRangeTo(link.room.controller.pos,3)){
+            if(link.structureType == STRUCTURE_CONTAINER && link.pos.isNearTo(creep.pos) && link.pos.inRangeTo(link.room.controller.pos,3)){
                 creep.move(creep.pos.getDirectionTo(link.pos))
             }
             return

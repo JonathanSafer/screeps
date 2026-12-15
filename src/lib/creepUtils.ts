@@ -157,7 +157,7 @@ export const cU = {
         const creepsOnOperation = _.filter(creepsInField, creep => creep.memory.flag == flag && !(creep.ticksToLive < tickOffset)).length
         const queued = sq.countByInfo(spawn, role, flag)
         let creepsNeeded = count - queued - creepsOnOperation
-        if(role == cN.QUAD_NAME){
+        if(role == cN.QUAD_NAME && creepsNeeded > 0){
             Log.info(`${spawn.name} spawning quad. Queued: ${queued}, OnOp: ${creepsOnOperation}, Needed: ${creepsNeeded} `)
         }
         while (creepsNeeded > 0) {

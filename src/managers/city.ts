@@ -306,8 +306,9 @@ function updateDefender(spawn: StructureSpawn, rcl, creeps) {
         return
     }
     const room = spawn.room
+    const hostilesHere = u.findHostileCreeps(room)
     if(spawn.memory.towersActive){
-        const hostiles = _.filter(u.findHostileCreeps(room), hostile => hostile instanceof PowerCreep || (_(hostile.body).find(part => part.boost) || rcl < 7) && 
+        const hostiles = _.filter(hostilesHere, hostile => hostile instanceof PowerCreep || (_(hostile.body).find(part => part.boost) || rcl < 7) && 
             (hostile.getActiveBodyparts(TOUGH) > 0 || hostile.body.length == 50 || rcl < 8)).length
         if(hostiles > 3){
             //request quad from nearest ally
@@ -319,7 +320,7 @@ function updateDefender(spawn: StructureSpawn, rcl, creeps) {
             cU.scheduleIfNeeded(cN.DEFENDER_NAME, Math.min(Math.floor(hostiles/2), 4), true, spawn, creeps)
         }
     }
-    if((rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
+    if(hostilesHere.length && (rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
         requestSupport(spawn, 1, rcl)
 }
 
@@ -357,7 +358,10 @@ function updateMiner(creeps: Creep[], rcl8: boolean, memory: SpawnMemory, spawn:
     if (spawn.memory.towersActive || (Game.cpu.bucket < bucketThreshold && rcl8) || Game.time < 100) {
         return
     }
+    const homeStarving = spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] < settings.energy.repair
     for(const sourceId in memory.sources){
+        const sourceInfo = memory.sources[sourceId]
+        if(homeStarving && sourceInfo.roomName && sourceInfo.roomName != spawn.room.name) continue
         cU.scheduleIfNeeded(cN.REMOTE_MINER_NAME, 1, false, spawn, creeps, sourceId)
     }     
 }
@@ -435,7 +439,11 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
                 }
             }
         }
-        const upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
+        const upgradeStruct = link.getUpgradeLink(room)
+        const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
+        let upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
+        if(upgradersNeeded < 1 && upgraderSpots > 0 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0))
+            upgradersNeeded = 1
         cU.scheduleIfNeeded(cN.UPGRADER_NAME, upgradersNeeded, rcl >= 6, Game.spawns[city], creeps)
         if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2){
             cU.scheduleIfNeeded(cN.UPGRADER_NAME, 1, rcl >= 6, Game.spawns[city], creeps)
@@ -718,9 +726,13 @@ function updateRemotes(city: string, myCreeps: Creep[]){
                 }
             }
             if (u.isSKRoom(remotes[i])){
-                //if room is under rcl7 spawn a quad
                 if (spawn.room.controller.level < 7){
-                    cU.scheduleIfNeeded(cN.QUAD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
+                    const remoteRoom = Game.rooms[remotes[i]]
+                    const threat = remoteRoom && (_.find(u.findHostileCreeps(remoteRoom), h => h.owner.username != "Source Keeper")
+                        || _.find(remoteRoom.find(FIND_HOSTILE_STRUCTURES), s => s.structureType == STRUCTURE_INVADER_CORE))
+                    const quadRecipe = types.getRecipe(cN.QUAD_NAME, spawn.room.energyCapacityAvailable, spawn.room)
+                    if(threat && spawn.room.controller.level >= 4 && types.cost(quadRecipe) <= spawn.room.energyAvailable)
+                        cU.scheduleIfNeeded(cN.QUAD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
                 } else {
                     cU.scheduleIfNeeded(cN.SK_GUARD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
                     if (Game.rooms[remotes[i]]) {
@@ -745,8 +757,8 @@ function updateRemotes(city: string, myCreeps: Creep[]){
                     && (!controller.reservation 
                         || controller.reservation.ticksToEnd < 2000 
                         || controller.reservation.username != settings.username)){
-                    const reserversNeeded = spawn.room.energyCapacityAvailable >= reserverCost * 2 || roomU.countMiningSpots(controller.pos) < 2 ? 1 : 2
-                    cU.scheduleIfNeeded(cN.RESERVER_NAME, reserversNeeded, false, spawn, myCreeps, remotes[i], 100)
+                    if(!(spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] < settings.energy.repair))
+                        cU.scheduleIfNeeded(cN.RESERVER_NAME, 1, false, spawn, myCreeps, remotes[i], 100)
                 }
             }
             if(defcon == 2){
