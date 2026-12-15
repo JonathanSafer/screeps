@@ -40,6 +40,7 @@ const rU = {
     // A builder that became an upgrader keeps ramparts near the early cap. No extra creep.
     topUp: function(creep: Creep){
         if(!creep.memory.upkeep || Game.gcl.level >= settings.wallHeightGCL) return false
+        if(creep.getActiveBodyparts(MOVE) == 0) return false
         const cap = settings.wallHeight[3]
         const floor = cap - 5000
         let target = creep.memory.repair && Game.getObjectById(creep.memory.repair) as Structure

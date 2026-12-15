@@ -475,7 +475,8 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         }
         if(capacity < CONTAINER_CAPACITY){
             // A queued builder is not building. Don't hold GCL for one that isn't out.
-            if(!_.some(creeps, c => c.memory.role == cN.BUILDER_NAME))
+            const builderOut = _.some(creeps, c => c.memory.role == cN.BUILDER_NAME)
+            if(!builderOut || (rcl >= 4 && room.energyAvailable >= 300 && !_.some(creeps, c => c.memory.role == cN.UPGRADER_NAME)))
                 cU.scheduleIfNeeded(cN.UPGRADER_NAME,1, false, Game.spawns[city], creeps)
             return
         }
@@ -500,7 +501,8 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         const upgradeStruct = link.getUpgradeLink(room)
         const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
         let upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
-        if(room.storage && upgraderSpots > 0 && upgradersNeeded < 1 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0))
+        // A new storage starts empty, and builders subtract the request to zero. Keep one upgrader if the room has energy.
+        if(rcl >= 4 && upgraderSpots > 0 && upgradersNeeded < 1 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0 || room.energyAvailable >= 300))
             upgradersNeeded = 1
         cU.scheduleIfNeeded(cN.UPGRADER_NAME, upgradersNeeded, rcl >= 6, Game.spawns[city], creeps)
         if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2){

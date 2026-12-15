@@ -149,6 +149,7 @@ declare global {
         nextCheckTime?: number
         path?: string
         repair?: Id<Structure>
+        rampart?: Id<Structure>
         pullee?: Id<Creep>
         target?: Id<RoomObject> // overused
         mode?: number // replaces target for some creeps

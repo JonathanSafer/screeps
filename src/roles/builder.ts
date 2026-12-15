@@ -29,6 +29,7 @@ const rB = {
         
         rB.decideWhetherToBuild(creep)
         if(creep.memory.building){
+            if(rcl >= 4 && rB.rampartUpkeep(creep)) return
             if(!rB.build(creep)){
                 if(rcl >= 4){
                     rB.repWalls(creep)
@@ -160,6 +161,35 @@ const rB = {
             }
         }
         return null
+    },
+
+    // One builder already on the field holds ramparts. Construction sites were blocking the repair hire.
+    rampartUpkeep: function(creep: Creep){
+        if(Game.gcl.level >= settings.wallHeightGCL) return false
+        const spawn = Game.spawns[creep.memory.city]
+        if(!spawn || creep.pos.roomName != spawn.pos.roomName) return false
+        for(const name in Game.creeps){
+            const other = Game.creeps[name]
+            if(other.memory.city == creep.memory.city && other.memory.role == cN.BUILDER_NAME && other.id < creep.id)
+                return false
+        }
+        const cap = settings.wallHeight[3]
+        const floor = cap - 5000
+        let target = creep.memory.rampart && Game.getObjectById(creep.memory.rampart) as Structure
+        if(target && (target.structureType != STRUCTURE_RAMPART || target.hits >= cap))
+            target = null
+        if(!target && Game.time % 10 == 0){
+            const low = creep.room.find(FIND_STRUCTURES, { filter: s => s.structureType == STRUCTURE_RAMPART && s.hits < floor && !roomU.isNukeRampart(s.pos) })
+            if(low.length) target = _.min(low, s => s.hits) as Structure
+        }
+        if(!target || target.hits >= cap){
+            creep.memory.rampart = null
+            return false
+        }
+        creep.memory.rampart = target.id
+        if(creep.repair(target) == ERR_NOT_IN_RANGE)
+            motion.newMove(creep, target.pos, 3)
+        return true
     },
 
     decideWhetherToBuild: function(creep) {
