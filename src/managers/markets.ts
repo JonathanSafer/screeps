@@ -125,10 +125,12 @@ const markets = {
                 }
                 if(sender.terminal.store[baseMin] > 8000 && !Memory.rooms[sender.name].termUsed){
                     const amount = sender.terminal.store[baseMin] - 8000
-                    const receiver = _.min(receivers, r => r.terminal.store[baseMin]).name
-                    sender.terminal.send(baseMin, amount, receiver)
-                    Memory.rooms[sender.name].termUsed = true
-                    go = false
+                    const receiver = _.min(receivers, r => r.terminal.store[baseMin] || 0)
+                    if(receiver && receiver.name){
+                        sender.terminal.send(baseMin, amount, receiver.name)
+                        Memory.rooms[sender.name].termUsed = true
+                        go = false
+                    }
                 }
             }
             for(const baseCom of baseComs){

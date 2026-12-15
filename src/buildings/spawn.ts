@@ -24,7 +24,10 @@ const centralSpawn = {
             Memory.counter = 0
         }
         const name = cU.generateCreepName(Memory.counter.toString(), role.name)
-        if (types.cost(recipe) > room.energyAvailable) return false
+        const recipeCost = types.cost(recipe)
+        // null: body cannot be spawned; caller moves the queue entry so it does not block
+        if (!recipeCost) return null
+        if (recipeCost > room.energyAvailable) return false
     
         const spawn = roomU.getAvailableSpawn(spawns)
         if (!spawn) return false

@@ -60,9 +60,14 @@ function runCity(city, creeps: Creep[]){
     }
     
     if (nextRole) {
-        if(centralSpawn.makeNextCreep(nextRole, city, unhealthyStore, nextRoleInfo.boosted, 
-            nextRoleInfo.flag, nextRoleInfo.budget) && usedQueue) {
+        const spawned = centralSpawn.makeNextCreep(nextRole, city, unhealthyStore, nextRoleInfo.boosted,
+            nextRoleInfo.flag, nextRoleInfo.budget)
+        if (spawned && usedQueue) {
             sq.removeNextRole(spawn)
+        } else if (spawned === null && usedQueue) {
+            const deferred = sq.removeNextRole(spawn)
+            if (deferred)
+                spawn.memory.sq.push(deferred)
         }
     }
 
