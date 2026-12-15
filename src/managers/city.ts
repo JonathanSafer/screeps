@@ -15,6 +15,7 @@ import t = require("../buildings/tower")
 import template = require("../config/template")
 import types = require("../config/types")
 import u = require("../lib/utils")
+import baseArea = require("../lib/baseArea")
 import rR = require("../roles/runner")
 
 //runCity function
@@ -221,14 +222,13 @@ function maybeSafeMode(city: string, hostiles: Array<Creep | PowerCreep>){
     const room = Game.spawns[city].room
     const plan = Memory.rooms[room.name].plan
     if(!plan) return
-    const minX = plan.x - template.wallDistance
-    const minY = plan.y - template.wallDistance
-    const maxX = plan.x + template.dimensions.x + template.wallDistance - 1
-    const maxY = plan.y + template.dimensions.y + template.wallDistance - 1
-    if(_.find(hostiles, h => h.pos.x > minX 
-            && h.pos.x < maxX 
-            && h.pos.y > minY
-            && h.pos.y < maxY)
+    const inside = plan.v === 2
+        ? _.find(hostiles, h => baseArea.insideBase(room, h.pos.x, h.pos.y))
+        : _.find(hostiles, h => h.pos.x > plan.x - template.wallDistance
+            && h.pos.x < plan.x + template.dimensions.x + template.wallDistance - 1
+            && h.pos.y > plan.y - template.wallDistance
+            && h.pos.y < plan.y + template.dimensions.y + template.wallDistance - 1)
+    if(inside
         && room.controller.safeModeAvailable
         && !room.controller.safeModeCooldown){
         room.controller.activateSafeMode()

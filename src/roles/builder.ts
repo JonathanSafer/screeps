@@ -5,6 +5,7 @@ import rU = require("./upgrader")
 import template = require("../config/template")
 import rD = require("./defender")
 import motion = require("../lib/motion")
+import baseArea = require("../lib/baseArea")
 import { cN, BodyType } from "../lib/creepNames"
 import { CreepActions as cA } from "../lib/boosts"
 
@@ -71,11 +72,14 @@ const rB = {
                 && !Game.spawns[creep.memory.city].room.controller.safeMode
             if(siege){
                 const plan = creep.room.memory.plan
-                targets = _.reject(targets, site => (site.pos.x > plan.x + template.dimensions.x
+                targets = _.reject(targets, site => {
+                    if(site.structureType == STRUCTURE_RAMPART || site.structureType == STRUCTURE_WALL) return false
+                    if(plan && plan.v === 2) return !baseArea.insideBase(creep.room, site.pos.x, site.pos.y)
+                    return site.pos.x > plan.x + template.dimensions.x
                         || site.pos.y > plan.y + template.dimensions.y
                         || site.pos.x < plan.x
-                        || site.pos.y < plan.y)
-                        && !(site.structureType == STRUCTURE_RAMPART || site.structureType == STRUCTURE_WALL))
+                        || site.pos.y < plan.y
+                })
             }
             if(targets.length){
                 const targetsByCost = _.sortBy(targets, target => target.progressTotal)

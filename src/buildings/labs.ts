@@ -255,9 +255,14 @@ const labs = {
         const unassignedLabs = _.filter(labStructures, lab => !receivers.includes(lab.id) && !reactors.includes(lab.id))
         const plan = spawn.room.memory.plan
         for(let i = 0; i < unassignedLabs.length; i++){
-            const templatePos = {"x": unassignedLabs[i].pos.x + template.offset.x - plan.x, "y": unassignedLabs[i].pos.y + template.offset.y - plan.y}
-            if((templatePos.x == template.buildings.lab.pos[0].x && templatePos.y == template.buildings.lab.pos[0].y) 
-                ||(templatePos.x == template.buildings.lab.pos[1].x && templatePos.y == template.buildings.lab.pos[1].y)){
+            const labPos = unassignedLabs[i].pos
+            const stampReactors = plan.v === 2 && plan.buildings && plan.buildings.lab ? plan.buildings.lab.slice(0, 2) : null
+            const templatePos = {"x": labPos.x + template.offset.x - plan.x, "y": labPos.y + template.offset.y - plan.y}
+            const isReactor = stampReactors
+                ? stampReactors.some(pos => pos.x === labPos.x && pos.y === labPos.y)
+                : (templatePos.x == template.buildings.lab.pos[0].x && templatePos.y == template.buildings.lab.pos[0].y)
+                    || (templatePos.x == template.buildings.lab.pos[1].x && templatePos.y == template.buildings.lab.pos[1].y)
+            if(isReactor){
                 //lab is a reactor
                 spawn.memory.ferryInfo.labInfo.reactors[unassignedLabs[i].id] = {}
             } else {
