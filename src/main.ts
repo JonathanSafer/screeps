@@ -40,6 +40,7 @@ profiler.enable()
 export function loop() {
     "use strict"
     profiler.wrap(function () {
+        settings.initMemorySettings()
         RawMemory.setActiveSegments([])
         global.Tmp = {}
         data.updateData()

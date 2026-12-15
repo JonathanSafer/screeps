@@ -291,7 +291,7 @@ const Profiler = {
     },
 
     isProfiling() {
-        if (!enabled || !Memory.profiler) {
+        if (typeof Game === "undefined" || !enabled || !Memory.profiler) {
             return false
         }
         return !Memory.profiler.disableTick || Game.time <= Memory.profiler.disableTick

@@ -93,7 +93,15 @@ const settings = {
     resourceStatTime: 19 * 50,
 
     //Data
-    backupTime: 52 //backupTime * statTime = backup interval
+    backupTime: 52, //backupTime * statTime = backup interval
+
+    initMemorySettings: function() {
+        if (!Memory.settings) {
+            Memory.settings = {
+                allies: settings.allies
+            }
+        }
+    }
 }
 
 if(!Game.shard.name.includes("shard") || Game.shard.name == "shardSeason"){
@@ -106,10 +114,6 @@ if(!Game.shard.name.includes("shard") || Game.shard.name == "shardSeason"){
     settings.civBoosts = ["XLH2O", "XGH2O"]
 }
 
-if (!Memory.settings) {
-    Memory.settings = {
-        allies: settings.allies
-    }
-}
+settings.initMemorySettings()
 
 export = settings
