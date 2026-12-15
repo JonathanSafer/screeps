@@ -34,6 +34,19 @@ import { cN } from "./lib/creepNames"
 // Control vs Power
 // Power =>   4 CR / power
 // Control => 50 control / CPU. 25 CR/CPU => 2 CR / control
+function logRclIncreases(cities: Room[]) {
+    for (let i = 0; i < cities.length; i++) {
+        const room = cities[i]
+        const level = room.controller && room.controller.level
+        if (!level) continue
+        const previous = room.memory.rcl
+        if (previous !== undefined && level > previous) {
+            Log.info(room.name + " RCL " + previous + " -> " + level)
+        }
+        if (previous !== level) room.memory.rcl = level
+    }
+}
+
 c.setGameState()
 
 profiler.enable()
@@ -59,6 +72,7 @@ export function loop() {
             const localRooms = u.splitRoomsByCity() // only used for remote mining?
             const localCreeps = u.splitCreepsByCity()
             const myCities = u.getMyCities()
+            logRclIncreases(myCities)
             let claimRoom, unclaimRoom
 
             if(Memory.gameState == 0)

@@ -5,9 +5,15 @@
         "lib": ["ES2017"],
         "target": "es6",
         "module": "commonjs",
-        "allowUmdGlobalAccess": true
+        "allowUmdGlobalAccess": true,
+        // VS Code's TypeScript 6 defaults strict to true and types to none.
+        // This project is written for TypeScript 4.5, which was loose and
+        // auto-included @types. skipLibCheck avoids TS 6 errors in @types/node 17.
+        "strict": false,
+        "types": ["screeps", "node"],
+        "skipLibCheck": true
     },
-        "include": [
+    "include": [
         "./src/**/*"
     ]
 }

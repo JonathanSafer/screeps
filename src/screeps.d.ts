@@ -251,6 +251,7 @@ declare global {
             roomName?: string
         }
         city?: string
+        rcl?: number
     }
     interface QueuedCreep {
         role: cN
