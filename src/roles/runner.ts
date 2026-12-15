@@ -8,6 +8,46 @@ import { cN, BodyType } from "../lib/creepNames"
 import types = require("../config/types")
 import linkLib = require("../buildings/link")
 
+// Chebyshev distance. Cross-room steps count as far apart so an exit still separates the pair.
+function tileRange(a: RoomPosition, b: RoomPosition) {
+    if (!a || !b) return 0
+    if (a.roomName && b.roomName && a.roomName != b.roomName) return 50
+    return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+}
+
+function sameTile(a: RoomPosition, b: RoomPosition) {
+    return a.x == b.x && a.y == b.y && (!a.roomName || !b.roomName || a.roomName == b.roomName)
+}
+
+// Next tile moveByPath would step to: the successor of the creep's tile, or path[0] when standing just off the path.
+function nextStep(pos: RoomPosition, path: RoomPosition[]) {
+    if (!path || !path.length) return null
+    let index = -1
+    for (let i = 0; i < path.length; i++) {
+        if (sameTile(pos, path[i])) {
+            index = i
+            break
+        }
+    }
+    if (index == -1) {
+        if (tileRange(pos, path[0]) > 1) return null
+        return path[0]
+    }
+    if (index + 1 >= path.length) return null
+    return path[index + 1]
+}
+
+function payloadResource(creep: Creep): ResourceConstant {
+    let resource: ResourceConstant = null
+    for (const type of RESOURCES_ALL) {
+        if (creep.store.getUsedCapacity(type) > 0) {
+            if (resource) return null
+            resource = type
+        }
+    }
+    return resource
+}
+
 const rR = {
     name: cN.RUNNER_NAME,
     type: BodyType.runner,
@@ -15,6 +55,8 @@ const rR = {
 
     /** @param {Creep} creep **/
     run: function(creep: Creep) {
+        // Bucket chain before any other move so the handoff and the path swap share this tick.
+        if (rR.bucketChain(creep)) return
         if (creep.memory.flag && creep.memory.flag.includes("powerMine")){
             rR.runPower(creep)
             return
@@ -62,6 +104,121 @@ const rR = {
 
     flipTarget: function(creep: Creep) {
         creep.memory.mode = cU.getNextLocation(creep.memory.mode, roomU.getTransferLocations(creep))
+    },
+
+    // A runner that can give or take a full load and still step this tick.
+    // Juicers and delivery runners are included. Power runners and tugs are not.
+    canChain: function(creep: Creep) {
+        if (!creep || creep.spawning || creep.fatigue) return false
+        if (creep.getActiveBodyparts && creep.getActiveBodyparts(MOVE) == 0) return false
+        if (creep.memory.role != rR.name) return false
+        if (creep.memory.tug) return false
+        if (creep.memory.flag && creep.memory.flag.includes("powerMine")) return false
+        if (!creep.store.getCapacity()) return false
+        return true
+    },
+
+    cargo: function(creep: Creep) {
+        if (creep.store.getUsedCapacity() == 0) return "empty"
+        if (creep.store.getFreeCapacity() == 0) return "full"
+        return "partial"
+    },
+
+    // True when swapping paths makes the two creeps step farther apart.
+    pathsSeparate: function(a: Creep, b: Creep) {
+        const pathA = u.getCreepCache(a.id).path
+        const pathB = u.getCreepCache(b.id).path
+        const nextA = nextStep(a.pos, pathB)
+        const nextB = nextStep(b.pos, pathA)
+        if (!nextA || !nextB) return false
+        return tileRange(nextA, nextB) > tileRange(a.pos, b.pos)
+    },
+
+    exchangePaths: function(a: Creep, b: Creep) {
+        const cacheA = u.getCreepCache(a.id)
+        const cacheB = u.getCreepCache(b.id)
+        const path = cacheA.path
+        const route = cacheA.route
+        const endPos = cacheA.endPos
+        cacheA.path = cacheB.path
+        cacheA.route = cacheB.route
+        cacheA.endPos = cacheB.endPos
+        cacheB.path = path
+        cacheB.route = route
+        cacheB.endPos = endPos
+    },
+
+    // Swap the job, not the body. The creep that receives the load continues the
+    // giver's route as that juicer, delivery runner, or hauler.
+    exchangeIdentity: function(a: Creep, b: Creep) {
+        const mode = a.memory.mode
+        const targetId = a.memory.targetId
+        const location = a.memory.location
+        const juicer = a.memory.juicer
+        const flag = a.memory.flag
+        const resource = a.memory.resource
+        const city = a.memory.city
+        a.memory.mode = b.memory.mode
+        a.memory.targetId = b.memory.targetId
+        a.memory.location = b.memory.location
+        a.memory.juicer = b.memory.juicer
+        a.memory.flag = b.memory.flag
+        a.memory.resource = b.memory.resource
+        a.memory.city = b.memory.city
+        b.memory.mode = mode
+        b.memory.targetId = targetId
+        b.memory.location = location
+        b.memory.juicer = juicer
+        b.memory.flag = flag
+        b.memory.resource = resource
+        b.memory.city = city
+    },
+
+    followCachedPath: function(creep: Creep) {
+        const ccache = u.getCreepCache(creep.id)
+        if (ccache.path && ccache.path.length && creep.moveByPath(ccache.path) == OK) {
+            ccache.lastMove = Game.time
+            ccache.lastPos = creep.pos
+        }
+    },
+
+    // Transfer a full load into an adjacent same-sized empty runner and swap paths
+    // so each moves away along the other's route on this tick.
+    bucketChain: function(creep: Creep) {
+        const ccache = u.getCreepCache(creep.id)
+        if (ccache.chainTick == Game.time) return true
+        if (ccache.lastMove == Game.time) return false
+        if (!rR.canChain(creep)) return false
+
+        const myCargo = rR.cargo(creep)
+        if (myCargo == "partial") return false
+        if (myCargo == "full" && !payloadResource(creep)) return false
+
+        const partner = _.find(creep.pos.findInRange(FIND_MY_CREEPS, 1), (other: Creep) => {
+            if (!rR.canChain(other)) return false
+            if (other.memory.city != creep.memory.city) return false
+            if (other.store.getCapacity() != creep.store.getCapacity()) return false
+            const otherCache = u.getCreepCache(other.id)
+            if (otherCache.chainTick == Game.time || otherCache.lastMove == Game.time) return false
+            const otherCargo = rR.cargo(other)
+            if (otherCargo == "partial" || otherCargo == myCargo) return false
+            if (otherCargo == "full" && !payloadResource(other)) return false
+            return rR.pathsSeparate(creep, other)
+        }) as Creep
+        if (!partner) return false
+
+        const full = myCargo == "full" ? creep : partner
+        const empty = myCargo == "full" ? partner : creep
+        const resource = payloadResource(full)
+        if (full.transfer(empty, resource) != OK) return false
+
+        rR.exchangePaths(full, empty)
+        rR.exchangeIdentity(full, empty)
+        ccache.chainTick = Game.time
+        u.getCreepCache(partner.id).chainTick = Game.time
+        rR.followCachedPath(full)
+        rR.followCachedPath(empty)
+        return true
     },
 
     checkForPullees: function(creep: Creep){
