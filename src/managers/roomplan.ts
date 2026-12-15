@@ -3,7 +3,7 @@ import template = require("../config/template")
 import { cN } from "../lib/creepNames"
 import settings = require("../config/settings")
 import types = require("../config/types")
-import { planLayout } from "../lib/stamps"
+import { planLayout, planRoom } from "../lib/stamps"
 import { getCutTiles, rectAround } from "../lib/minCut"
 import baseArea = require("../lib/baseArea")
 
@@ -70,7 +70,10 @@ const p = {
         const terrain = Game.map.getRoomTerrain(room.name)
         const sources = room.find(FIND_SOURCES)
         if(sources.length < 2 || !room.controller) return null
-        const layout = planLayout((x, y) => p.isOpen(terrain, x, y), sources.map(source => source.pos), room.controller.pos)
+        const mineral = room.find(FIND_MINERALS)[0]
+        const named = Game.spawns[room.name + "0"]
+        const live = named || room.find(FIND_MY_SPAWNS)[0]
+        const layout = planRoom(terrain, room.controller.pos, sources.map(source => source.pos), mineral ? mineral.pos : null, live ? live.pos : undefined)
         if(!layout) return null
         return {
             v: 2,
@@ -438,13 +441,16 @@ const p = {
             const flagHere = planFlag && planFlag.roomName == roomName && room.controller.owner
                 && room.controller.owner.username == p.myUsername()
             const noSpawnYet = !Game.spawns[roomName + "0"] && room.find(FIND_MY_SPAWNS).length == 0
-            if(flagHere || (!room.memory.plan && (noSpawnYet || Game.spawns[roomName + "0"]))){
+            if(room.memory.plan && room.memory.plan.fail){
+                if(flagHere) delete Memory.flags.plan
+            } else if(flagHere || (!room.memory.plan && (noSpawnYet || Game.spawns[roomName + "0"]))){
                 if(Game.cpu.bucket < settings.bucket.colony){
                     if(!room.memory.plan) continue
                 } else if(!room.memory.plan || flagHere){
                     const plan = p.makeStampPlan(room)
                     if(!plan){
-                        if(!room.memory.plan) continue
+                        if(!room.memory.plan) room.memory.plan = { v: 2, fail: 1 }
+                        if(flagHere) delete Memory.flags.plan
                     } else {
                         room.memory.plan = plan
                         if(flagHere){
@@ -455,6 +461,7 @@ const p = {
                 }
             }
             if (room.memory.plan && room.memory.plan.v === 2) {
+                if(!room.memory.plan.buildings) continue
                 const firstSpawn = room.memory.plan.buildings && room.memory.plan.buildings.spawn && room.memory.plan.buildings.spawn[0]
                 if(firstSpawn && !Game.spawns[roomName + "0"] && room.find(FIND_MY_SPAWNS).length == 0){
                     p.buildConstructionSite(room, STRUCTURE_SPAWN, firstSpawn, roomName + "0")
@@ -518,7 +525,9 @@ const p = {
         }
         if(structureType == STRUCTURE_TOWER && room.controller.safeMode > 5000)
             return
-        if(structureType == STRUCTURE_EXTENSION && room.controller.level < 5 && p.besideSpawn(room, pos))
+        if(room.controller && room.controller.level < 5 && structureType == STRUCTURE_EXTENSION && (p.besideSpawn(room, pos) || p.liveSpawnNearby(room, pos)))
+            return
+        if(room.controller && room.controller.level < 5 && structureType == STRUCTURE_ROAD && p.looseSpawnNearby(room, pos))
             return
 
         const look = room.lookAt(pos.x, pos.y)
@@ -552,6 +561,31 @@ const p = {
             const x = plan.x + location.x - template.offset.x
             const y = plan.y + location.y - template.offset.y
             if(Math.max(Math.abs(x - pos.x), Math.abs(y - pos.y)) <= 1) return true
+        }
+        return false
+    },
+
+    liveSpawnNearby: function(room: Room, pos){
+        for(const name in Game.spawns){
+            const spawn = Game.spawns[name]
+            if(!spawn || !spawn.pos || spawn.pos.roomName != room.name) continue
+            if(Math.max(Math.abs(spawn.pos.x - pos.x), Math.abs(spawn.pos.y - pos.y)) <= 1) return true
+        }
+        return false
+    },
+
+    looseSpawnNearby: function(room: Room, pos){
+        const plan = room.memory.plan
+        const planned = {}
+        const spawns = plan && plan.buildings && plan.buildings.spawn
+        if(spawns){
+            for(const spawn of spawns) planned[spawn.x * 50 + spawn.y] = 1
+        }
+        for(const name in Game.spawns){
+            const spawn = Game.spawns[name]
+            if(!spawn || !spawn.pos || spawn.pos.roomName != room.name) continue
+            if(planned[spawn.pos.x * 50 + spawn.pos.y]) continue
+            if(Math.max(Math.abs(spawn.pos.x - pos.x), Math.abs(spawn.pos.y - pos.y)) <= 1) return true
         }
         return false
     },

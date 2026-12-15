@@ -240,6 +240,7 @@ declare global {
             y?: number
             roomName?: string
             v?: number
+            fail?: number
             cut?: string
             cutFail?: number
             buildings?: { [type: string]: { x: number, y: number }[] }

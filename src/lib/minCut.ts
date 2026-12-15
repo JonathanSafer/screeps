@@ -72,11 +72,14 @@ class Graph {
     }
 
     calcMinCut(source: number, sink: number) {
+        const started = Game.cpu.getUsed()
         let total = 0
         while (this.createLevelGraph(source, sink)) {
+            if(Game.cpu.getUsed() - started > 80) return -1
             const count = Array(this.totalVertices + 1).fill(0)
             let flow = 0
             do {
+                if(Game.cpu.getUsed() - started > 80) return -1
                 flow = this.calcFlow(source, sink, Number.MAX_VALUE, count)
                 total += flow
             } while (flow)

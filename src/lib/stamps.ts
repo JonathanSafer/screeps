@@ -54,6 +54,10 @@ function openTile(isOpen: (x: number, y: number) => boolean, x: number, y: numbe
     return x > 0 && x < 49 && y > 0 && y < 49 && isOpen(x, y)
 }
 
+function anchorForSpawn(spawn: Tile) {
+    return { x: spawn.x - spawns[0].x, y: spawn.y - spawns[0].y }
+}
+
 function fits(anchor: Tile, group: Piece[], isOpen: (x: number, y: number) => boolean, used: Set<number>) {
     for (const piece of group) {
         const x = anchor.x + piece.x
@@ -188,58 +192,84 @@ function complete(placed: Placed) {
     return true
 }
 
-export function planLayout(isOpen: (x: number, y: number) => boolean, sources: Tile[], controller: Tile) {
-    const dist = distanceTransform(isOpen)
+export function planLayout(isOpen: (x: number, y: number) => boolean, sources: Tile[], controller: Tile, fixedSpawn?: Tile) {
+    let open = isOpen
+    let lockedFull = null
+    let lockedCore = null
+    if (fixedSpawn) {
+        const anchor = anchorForSpawn(fixedSpawn)
+        const empty = new Set<number>()
+        if (fits(anchor, structures, isOpen, empty)) lockedFull = anchor
+        else if (fits(anchor, core, isOpen, empty)) lockedCore = anchor
+        else open = (x, y) => isOpen(x, y) && Math.max(Math.abs(x - fixedSpawn.x), Math.abs(y - fixedSpawn.y)) > 1
+    }
+    const dist = distanceTransform(open)
     const used = new Set<number>()
     const placed: Placed = {}
-    const fullAnchor = bestAnchor(structures, isOpen, used, dist, controller, sources)
+    const fullAnchor = lockedFull || (lockedCore ? null : bestAnchor(structures, open, used, dist, controller, sources))
     if (fullAnchor) {
         occupy(fullAnchor, structures, placed, used)
         occupy(fullAnchor, roads, placed, used)
         return { anchor: fullAnchor, buildings: placed, mode: "full" as const, counts: counts(placed) }
     }
-    const coreAnchor = bestAnchor(core, isOpen, used, dist, controller, sources)
+    const coreAnchor = lockedCore || bestAnchor(core, open, used, dist, controller, sources)
     if (!coreAnchor) return null
     occupy(coreAnchor, core, placed, used)
-    placeRoads(core, coreAnchor.x, coreAnchor.y, isOpen, placed, used)
-    const extensionBlock = placeShape(extensions, placed.storage[0], isOpen, used)
+    placeRoads(core, coreAnchor.x, coreAnchor.y, open, placed, used)
+    const extensionBlock = placeShape(extensions, placed.storage[0], open, used)
     if (extensionBlock && extensionBlock.distance <= 12) {
         for (const tile of extensionBlock.tiles) addTile(placed, "extension", tile, used)
-        placeRoads(extensions, extensionBlock.dx, extensionBlock.dy, isOpen, placed, used)
+        placeRoads(extensions, extensionBlock.dx, extensionBlock.dy, open, placed, used)
     } else {
         const storage = placed.storage[0]
         for (let i = placed.extension.length; i < REQUIRED.extension; i++) {
-            const tile = nearestOpen(storage, isOpen, used, 48)
+            const tile = nearestOpen(storage, open, used, 48)
             if (!tile) return null
             addTile(placed, "extension", tile, used)
         }
     }
-    const labBlock = placeShape(labs, placed.storage[0], isOpen, used)
+    const labBlock = placeShape(labs, placed.storage[0], open, used)
     if (labBlock && labBlock.distance <= 12) {
         for (const tile of labBlock.tiles) addTile(placed, "lab", tile, used)
-        placeRoads(labs, labBlock.dx, labBlock.dy, isOpen, placed, used)
+        placeRoads(labs, labBlock.dx, labBlock.dy, open, placed, used)
     } else {
         const storage = placed.storage[0]
-        const first = nearestOpen(storage, isOpen, used, 48)
+        const first = nearestOpen(storage, open, used, 48)
         if (!first) return null
         addTile(placed, "lab", first, used)
         for (let i = 1; i < REQUIRED.lab; i++) {
-            const tile = nearestOpen(placed.lab[0], isOpen, used, 48)
+            const tile = nearestOpen(placed.lab[0], open, used, 48)
             if (!tile) return null
             addTile(placed, "lab", tile, used)
         }
     }
-    const towerBlock = placeShape(towers, placed.storage[0], isOpen, used)
+    const towerBlock = placeShape(towers, placed.storage[0], open, used)
     if (towerBlock && towerBlock.distance <= 12) {
         for (const tile of towerBlock.tiles) addTile(placed, "tower", tile, used)
-        placeRoads(towers, towerBlock.dx, towerBlock.dy, isOpen, placed, used)
+        placeRoads(towers, towerBlock.dx, towerBlock.dy, open, placed, used)
     } else {
         for (let i = 0; i < REQUIRED.tower; i++) {
-            const tile = nearestOpen(placed.storage[0], isOpen, used, 48)
+            const tile = nearestOpen(placed.storage[0], open, used, 48)
             if (!tile) return null
             addTile(placed, "tower", tile, used)
         }
     }
     if (!complete(placed)) return null
     return { anchor: coreAnchor, buildings: placed, mode: "stamps" as const, counts: counts(placed) }
+}
+
+export function planRoom(
+    terrain: { get(x: number, y: number): number },
+    controller: Tile,
+    sources: Tile[],
+    mineral: Tile | null,
+    fixedSpawn?: Tile
+) {
+    void mineral
+    return planLayout(
+        (x, y) => x > 0 && y > 0 && x < 49 && y < 49 && (terrain.get(x, y) & 1) === 0,
+        sources,
+        controller,
+        fixedSpawn
+    )
 }
