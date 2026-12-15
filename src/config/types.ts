@@ -190,9 +190,11 @@ function minerBody(energyAvailable: number, rcl: number, room: Room, flag: Id<So
     const home = Game.spawns[room.name + "0"]
     const spot = home && home.memory.sources && flag && home.memory.sources[flag as string]
     if (spot && spot.roomName == room.name) roomType = roomU.miningRoomType.LOCAL
-    // A stressed spawn was pricing a home miner off energyAvailable (~300) and leaving it at 3 WORK.
+    // At RCL 4 a stressed spawn priced a home miner off energyAvailable (~300) and left it at 3 WORK.
+    // Earlier than that the room is rarely full, so wait for capacity and the miner never spawns.
     const capacity = room && room.energyCapacityAvailable
-    if(!mobile && roomType == roomU.miningRoomType.LOCAL && capacity > 0)
+    const roomFull = capacity > 0 && room.energyAvailable >= capacity
+    if(!mobile && roomType == roomU.miningRoomType.LOCAL && rcl >= 4 && capacity > 0 && (room.storage || roomFull))
         energyAvailable = Math.max(energyAvailable, Math.min(capacity, 650))
     let works = Math.floor((energyAvailable) / BODYPART_COST[WORK])
     if (rcl < 3 && roomType != roomU.miningRoomType.LOCAL) {

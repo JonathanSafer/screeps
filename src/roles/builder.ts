@@ -29,6 +29,7 @@ const rB = {
         
         rB.decideWhetherToBuild(creep)
         if(creep.memory.building){
+            if(rB.repairRampartInRange(creep)) return
             if(rcl >= 4 && rB.rampartUpkeep(creep)) return
             if(!rB.build(creep)){
                 if(rcl >= 4){
@@ -161,6 +162,19 @@ const rB = {
             }
         }
         return null
+    },
+
+    // Any builder already next to a sagging rampart spends this tick on it. No detour, no extra creep.
+    repairRampartInRange: function(creep: Creep){
+        if(Game.gcl.level >= settings.wallHeightGCL) return false
+        const floor = settings.wallHeight[3] - 5000
+        const near = creep.pos.findInRange(FIND_STRUCTURES, 3)
+        let low: Structure = null
+        for(const s of near){
+            if(s.structureType == STRUCTURE_RAMPART && s.hits < floor && !roomU.isNukeRampart(s.pos) && (!low || s.hits < low.hits))
+                low = s
+        }
+        return !!low && creep.repair(low) == OK
     },
 
     // One builder already on the field holds ramparts. Construction sites were blocking the repair hire.
