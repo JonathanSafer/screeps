@@ -218,6 +218,8 @@ function upgraderBody(energyAvailable, rcl, room) {
         if (controller.progressTotal - controller.progress > 40000) {
             //make a static upgrader
             const carries = rcl == 7 ? 2 : 1
+            if (energyAvailable < BODYPART_COST[CARRY] * carries)
+                return []
             const works = Math.min(Math.floor((energyAvailable - (BODYPART_COST[CARRY] * carries)) / BODYPART_COST[WORK]), MAX_CREEP_SIZE - carries)
             return body([works, carries], [WORK, CARRY])
         }
