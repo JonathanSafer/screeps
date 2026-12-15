@@ -510,41 +510,41 @@ function layExtensionClovers(placed: Placed, used: Set<number>, terrainOpen: (x:
     for (const pad of [3, 5, 8]) {
         if (placed.extension.length >= REQUIRED.extension) break
         for (let guard = 0; guard < 40 && placed.extension.length < REQUIRED.extension; guard++) {
-        const blocked = extensionBlocked(placed)
-        const { dist, walk } = floodFrom(terrainOpen, blocked, origins)
-        let best = null
-        for (let y = 1; y < 49; y++) {
-            for (let x = 1; x < 49; x++) {
-                if (!aroundBase(x, y) || !inHub(x, y, pad) || used.has(key(x, y))) continue
-                let entrance = null
-                let entranceDist = 9999
-                const spots = []
-                for (const [dx, dy] of ORTHO) {
-                    const nx = x + dx
-                    const ny = y + dy
-                    if (walk(nx, ny)) {
-                        const distance = dist[key(nx, ny)]
-                        if (distance >= 0 && distance < entranceDist) {
-                            entrance = { x: nx, y: ny }
-                            entranceDist = distance
+            const blocked = extensionBlocked(placed)
+            const { dist, walk } = floodFrom(terrainOpen, blocked, origins)
+            let best = null
+            for (let y = 1; y < 49; y++) {
+                for (let x = 1; x < 49; x++) {
+                    if (!aroundBase(x, y) || !inHub(x, y, pad) || used.has(key(x, y))) continue
+                    let entrance = null
+                    let entranceDist = 9999
+                    const spots = []
+                    for (const [dx, dy] of ORTHO) {
+                        const nx = x + dx
+                        const ny = y + dy
+                        if (walk(nx, ny)) {
+                            const distance = dist[key(nx, ny)]
+                            if (distance >= 0 && distance < entranceDist) {
+                                entrance = { x: nx, y: ny }
+                                entranceDist = distance
+                            }
                         }
+                        if (aroundBase(nx, ny) && inHub(nx, ny, pad) && !used.has(key(nx, ny)) && spawnStaysOpen(placed, terrainOpen, { x: nx, y: ny }))
+                            spots.push({ x: nx, y: ny })
                     }
-                    if (aroundBase(nx, ny) && inHub(nx, ny, pad) && !used.has(key(nx, ny)) && spawnStaysOpen(placed, terrainOpen, { x: nx, y: ny }))
-                        spots.push({ x: nx, y: ny })
+                    if (!entrance) continue
+                    const roomLeft = REQUIRED.extension - placed.extension.length
+                    const ext = spots.filter(spot => spot.x !== entrance.x || spot.y !== entrance.y).slice(0, Math.min(3, roomLeft))
+                    if (!ext.length) continue
+                    if (!best || entranceDist < best.dist || (entranceDist === best.dist && ext.length > best.ext.length))
+                        best = { x, y, entrance, ext, dist: entranceDist }
                 }
-                if (!entrance) continue
-                const roomLeft = REQUIRED.extension - placed.extension.length
-                const ext = spots.filter(spot => spot.x !== entrance.x || spot.y !== entrance.y).slice(0, Math.min(3, roomLeft))
-                if (!ext.length) continue
-                if (!best || entranceDist < best.dist || (entranceDist === best.dist && ext.length > best.ext.length))
-                    best = { x, y, entrance, ext, dist: entranceDist }
             }
-        }
-        if (!best) break
-        addTile(placed, "road", { x: best.x, y: best.y }, used)
-        if (!used.has(key(best.entrance.x, best.entrance.y)))
-            addTile(placed, "road", best.entrance, used)
-        for (const tile of best.ext) addTile(placed, "extension", tile, used)
+            if (!best) break
+            addTile(placed, "road", { x: best.x, y: best.y }, used)
+            if (!used.has(key(best.entrance.x, best.entrance.y)))
+                addTile(placed, "road", best.entrance, used)
+            for (const tile of best.ext) addTile(placed, "extension", tile, used)
         }
     }
     for (let guard = 0; placed.extension.length < REQUIRED.extension && guard < REQUIRED.extension; guard++) {
