@@ -57,6 +57,8 @@ const centralSpawn = {
     makeEmergencyCreeps: function(extensions, creeps: Creep[], city, rcl8, emergency) {
         const checkTime = rcl8 ? 200 : 50
         const memory = Game.spawns[city].memory
+        if(Memory.flags.claim && Memory.flags.claim.roomName == Game.spawns[city].room.name)
+            return
     
         if (emergency || Game.time % checkTime == 0 && extensions >= 1) {
             if (_.filter(creeps, creep => creep.memory.role == rM.name).length < 1 && memory[rM.name] > 0){

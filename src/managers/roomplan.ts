@@ -204,12 +204,13 @@ const p = {
     },
 
     addRemote: function(roomName, homeName){
-        Memory.remotes[roomName] = 1
         const memory = Memory.spawns[homeName + "0"]
+        if(!memory) return
+        if(!memory.sources) memory.sources = {}
         const roomInfo = Cache.roomData[roomName]
+        if(!roomInfo || !roomInfo.src) return
+        Memory.remotes[roomName] = 1
         for(const sourceId in roomInfo.src){
-            //return memory, sourceId
-            //uncomment this to activate
             memory.sources[sourceId] = u.unpackPos(roomInfo.src[sourceId], roomName)
         }
     },

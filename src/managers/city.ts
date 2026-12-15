@@ -311,16 +311,19 @@ function updateDefender(spawn: StructureSpawn, rcl, creeps) {
         const hostiles = _.filter(hostilesHere, hostile => hostile instanceof PowerCreep || (_(hostile.body).find(part => part.boost) || rcl < 7) && 
             (hostile.getActiveBodyparts(TOUGH) > 0 || hostile.body.length == 50 || rcl < 8)).length
         if(hostiles > 3){
-            //request quad from nearest ally
-            Log.info(`City ${spawn.name}: requesting quad from nearest ally`)
-            requestSupport(spawn, Math.floor(hostiles/4), rcl)
-            if(Game.time % 1500 == 0 && spawn.memory.wallMultiplier)
-                spawn.memory.wallMultiplier = Math.min(spawn.memory.wallMultiplier + .1, 20)
+            if(!_.some(hostilesHere, realQuadThreat)){
+                cU.scheduleIfNeeded(cN.DEFENDER_NAME, Math.min(Math.floor(hostiles/2), 4), true, spawn, creeps)
+            } else {
+                Log.info(`City ${spawn.name}: requesting quad from nearest ally`)
+                requestSupport(spawn, Math.floor(hostiles/4), rcl)
+                if(Game.time % 1500 == 0 && spawn.memory.wallMultiplier)
+                    spawn.memory.wallMultiplier = Math.min(spawn.memory.wallMultiplier + .1, 20)
+            }
         } else {
             cU.scheduleIfNeeded(cN.DEFENDER_NAME, Math.min(Math.floor(hostiles/2), 4), true, spawn, creeps)
         }
     }
-    if(_.some(hostilesHere, fightingHostile) && (rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
+    if(_.some(hostilesHere, realQuadThreat) && (rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
         requestSupport(spawn, 1, rcl)
 }
 
@@ -739,11 +742,9 @@ function updateRemotes(city: string, myCreeps: Creep[]){
             }
             if (u.isSKRoom(remotes[i])){
                 if (spawn.room.controller.level < 7){
-                    const remoteRoom = Game.rooms[remotes[i]]
-                    const threat = remoteRoom && (_.find(u.findHostileCreeps(remoteRoom), h => h.owner.username != "Source Keeper")
-                        || _.find(remoteRoom.find(FIND_HOSTILE_STRUCTURES), s => s.structureType == STRUCTURE_INVADER_CORE))
                     const quadRecipe = types.getRecipe(cN.QUAD_NAME, spawn.room.energyCapacityAvailable, spawn.room)
-                    if(threat && spawn.room.controller.level >= 4 && types.cost(quadRecipe) <= spawn.room.energyAvailable)
+                    if(spawn.room.controller.level >= 6 && remoteQuadThreat(Game.rooms[remotes[i]])
+                        && types.cost(quadRecipe) <= spawn.room.energyAvailable)
                         cU.scheduleIfNeeded(cN.QUAD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
                 } else {
                     cU.scheduleIfNeeded(cN.SK_GUARD_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
@@ -778,10 +779,9 @@ function updateRemotes(city: string, myCreeps: Creep[]){
             }
             if(defcon == 3){
                 cU.scheduleIfNeeded(cN.HARASSER_NAME, 2, false, spawn, myCreeps, remotes[i], 300)
-                const remoteRoom = Game.rooms[remotes[i]]
-                const threat = remoteRoom && _.some(u.findHostileCreeps(remoteRoom), h => h.owner.username != "Source Keeper" && fightingHostile(h))
                 const quadRecipe = types.getRecipe(cN.QUAD_NAME, spawn.room.energyCapacityAvailable, spawn.room)
-                if(threat && spawn.room.controller.level >= 4 && types.cost(quadRecipe) <= spawn.room.energyAvailable){
+                if(spawn.room.controller.level >= 6 && remoteQuadThreat(Game.rooms[remotes[i]])
+                    && types.cost(quadRecipe) <= spawn.room.energyAvailable){
                     cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
                 }
             }
@@ -794,6 +794,17 @@ function fightingHostile(hostile){
         || hostile.getActiveBodyparts(RANGED_ATTACK) > 0
         || hostile.getActiveBodyparts(HEAL) > 0
         || hostile.getActiveBodyparts(WORK) > 0)
+}
+
+function realQuadThreat(hostile){
+    return fightingHostile(hostile) && hostile.owner.username != "Invader" && hostile.owner.username != "Source Keeper"
+}
+
+function remoteQuadThreat(room: Room){
+    if(!room) return false
+    const core = _.find(room.find(FIND_HOSTILE_STRUCTURES), s => s.structureType == STRUCTURE_INVADER_CORE && (s as StructureInvaderCore).level >= 1)
+    if(core) return true
+    return _.some(u.findHostileCreeps(room), realQuadThreat)
 }
 
 function updateDEFCON(remote, harasserSize){
