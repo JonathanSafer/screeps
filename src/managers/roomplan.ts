@@ -5,10 +5,6 @@ import settings = require("../config/settings")
 import types = require("../config/types")
 
 const p = {
-    frequency: 2000,
-    tick: 0,
-    sites: 0,
-
     judgeNextRoom: function(){
         if(!Cache.roomData) return true
         const roomData = Cache.roomData
@@ -434,28 +430,6 @@ const p = {
         const revenue = sourceEnergy * Object.keys(roomInfo.src).length/ENERGY_REGEN_TIME
         const profit = revenue - totalCost
         return {profit: profit, time: totalTime}
-    },
-
-    findRooms: function() {
-        if (!p.newRoomNeeded()) {
-            return
-        }
-        const rooms = u.getAllRoomsInRange(10, p.roomsSelected())
-        const validRooms = p.getValidRooms(rooms)
-        const rankings = p.sortByScore(validRooms)
-        if (rankings.length) {
-            p.addRoom(rankings[0])
-        }
-        return
-    },
-
-    planRooms: function() {
-        // TODO
-
-        // 1. for rooms I own. If room has a spawn or a plan, ignore. otherwise plan.
-        // 2. if bucket is less than 3k, return
-        // 
-
     },
 
     buildConstructionSites: function() {
@@ -972,71 +946,6 @@ const p = {
 
         return _(sqd).find(row => _(row).find(score => score >= 7))
     },
-
-    newRoomNeeded: function() {    
-        return (Game.time % p.frequency === 0) &&
-            (Game.gcl.level > p.roomsSelected.length) &&
-            p.hasCpu() &&
-            p.totalEnergy() > 200000 &&
-            p.isRcl4() &&
-            p.myRooms().length === p.roomsSelected().length
-    },
-
-    getValidRooms: function(rooms) {
-        return _.filter(rooms, p.isValidRoom)
-    },
-
-    isValidRoom: function(roomName) {
-        if (!Game.map.isRoomAvailable(roomName)) return false
-        return false
-    },
-
-    sortByScore: function(rooms) {
-        return rooms // TODO
-    },
-
-    addRoom: function(room) {
-        const selected = p.roomsSelected()
-        selected.push(room.name)
-    },
-
-    roomsSelected: function() {
-        let selected = Memory.roomsSelected
-        if (!selected) {
-            selected = p.myRoomNames()
-            Memory.roomsSelected = selected
-        }
-        return selected
-    },
-
-    isRcl4: function() {
-        const rooms = p.myRooms()
-        const rcls = _.map(rooms, (room) => room.controller.level)
-        return _.max(rcls) >= 4
-    },
-
-    totalEnergy: function() {
-        const rooms = p.myRooms()
-        const energy = _.map(rooms, p.getStorageEnergy)
-        return _.sum(energy)
-    },
-
-    getStorageEnergy: function(room) {
-        return room.storage ? room.storage.store.energy : 0
-    },
-
-    myRooms: function() {
-        return _.filter(Game.rooms, (room) => u.iOwn(room.name))
-    },
-
-    myRoomNames: function() {
-        return _.map(p.myRooms(), (room) => room.name)
-    },
-
-    hasCpu: function () {
-        const used = Memory.stats["cpu.getUsed"]
-        return (used !== undefined) && (used < Game.cpu.tickLimit / 2)
-    }
 }
 
 export = p

@@ -28,15 +28,6 @@ const rU = {
                                                  structure.structureType == STRUCTURE_TERMINAL ||
                                                  structure.structureType == STRUCTURE_SPAWN) as Array<StructureContainer | StructureStorage | StructureTerminal | StructureSpawn>
     },
-    
-    getTransferLocations: function(creep: Creep) {
-        const city = creep.memory.city
-        const spawn = Game.spawns[city]
-        const structures = spawn.room.find(FIND_STRUCTURES)
-        return _.filter(structures, structure => structure.structureType == STRUCTURE_STORAGE ||
-        //mineral miner error when in use                                        structure.structureType == STRUCTURE_SPAWN ||
-                                                structure.structureType == STRUCTURE_CONTAINER)
-    },
 
     getFactory: function(room: Room) {
         if (room.controller.level < 7) return false

@@ -28,12 +28,6 @@ const u = {
         const hasController = room && room.controller
         return hasController && (room.controller.my || ((room.controller.reservation) && (room.controller.reservation.username == settings.username)))
     },
-    
-    iReserved: function(roomName) {
-        const room = Game.rooms[roomName]
-        const hasController = room && room.controller
-        return hasController && ((room.controller.reservation) && (room.controller.reservation.username == settings.username))
-    },
 
     iOwn: function(roomName) {
         const room = Game.rooms[roomName]
@@ -144,11 +138,6 @@ const u = {
         const xmod = coords.x % 10
         const ymod = coords.y % 10
         return (xmod >= 4 && xmod <= 6) && (ymod >= 4 && ymod <= 6) && !(xmod == 5 && ymod == 5)
-    },
-
-    isCenterRoom: function(roomName) {
-        const coords = u.parseCoords(roomName)
-        return (coords.x % 10 == 5) && (coords.y % 10 == 5)
     },
 
     getAllRoomsInRange: function(d, rooms) {
@@ -324,16 +313,6 @@ const u = {
             .value()
         Cache.boostsAvailable = boostsAvailable
         Cache.boostCheckTime = Game.time
-    },
-
-    boostsAvailable: function(role, room: Room) {
-        if (!Cache.boostsAvailable || Game.time - Cache.boostCheckTime > 1000) {
-            const cities = u.getMyCities()
-            u.cacheBoostsAvailable(cities)
-        }
-        const boostsAvailable = Cache.boostsAvailable || []
-        return _(role.boosts).every(boost => boostsAvailable.includes(boost)) 
-            || (room && room.terminal && _(role.boosts).every(boost => room.terminal.store[boost] >= LAB_MINERAL_CAPACITY))
     },
 
     removeFlags: function(roomName: string){

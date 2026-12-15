@@ -16,10 +16,6 @@ export const cU = {
             creep.memory.moveStatus = creep.getActiveBodyparts(MOVE) ? MoveStatus.MOBILE : MoveStatus.STATIC
     },
 
-    getNextLocation: function(current: number, locations) {
-        return (current + 1) % locations.length
-    },
-    
     updateCheckpoints: function(creep) {
         if (Game.time % 50 == 0  && !u.enemyOwned(creep.room)) {
             if (creep.hits < creep.hitsMax) {

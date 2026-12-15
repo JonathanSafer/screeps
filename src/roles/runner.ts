@@ -102,10 +102,6 @@ const rR = {
         }
     },
 
-    flipTarget: function(creep: Creep) {
-        creep.memory.mode = cU.getNextLocation(creep.memory.mode, roomU.getTransferLocations(creep))
-    },
-
     // A runner that can give or take a full load and still step this tick.
     // Juicers and delivery runners are included. Power runners and tugs are not.
     canChain: function(creep: Creep) {

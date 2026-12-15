@@ -39,19 +39,6 @@ var u = {
             return false
         }
     },
-    
-    getTransferLocations: function(creep) {
-        var city = creep.memory.city
-        var spawn = Game.spawns[city]
-        var structures = spawn.room.find(FIND_STRUCTURES)
-        return _.filter(structures, structure => structure.structureType == STRUCTURE_STORAGE ||
-        //mineral miner error when in use                                        structure.structureType == STRUCTURE_SPAWN ||
-                                                structure.structureType == STRUCTURE_CONTAINER)
-    },
-    
-    getNextLocation: function(current, locations) {
-        return (current + 1) % locations.length
-    },
 
     getFactory: function(room) {
         if (room.controller.level < 7) return false
@@ -123,12 +110,6 @@ var u = {
         var room = Game.rooms[roomName]
         var hasController = room && room.controller
         return hasController && (room.controller.my || ((room.controller.reservation) && (room.controller.reservation.username == "Yoner")))
-    },
-    
-    iReserved: function(roomName) {
-        var room = Game.rooms[roomName]
-        var hasController = room && room.controller
-        return hasController && ((room.controller.reservation) && (room.controller.reservation.username == "Yoner"))
     },
 
     iOwn: function(roomName) {
@@ -401,15 +382,6 @@ var u = {
             .value()
         Cache.boostsAvailable = boostsAvailable
         Cache.boostCheckTime = Game.time
-    },
-
-    boostsAvailable: function(role) {
-        if (!Cache.boostsAvailable || Game.time - Cache.boostCheckTime > 1000) {
-            const cities = u.getMyCities()
-            u.cacheBoostsAvailable(cities)
-        }
-        const boostsAvailable = Cache.boostsAvailable || []
-        return _(role.boosts).every(boost => boostsAvailable.includes(boost))
     },
 
     checkRoom: function(creep){

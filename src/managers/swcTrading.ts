@@ -63,7 +63,6 @@ export interface WorkRequest {
 }
 
 export const enum FunnelGoal {
-    GCL = 0,
     RCL7 = 1,
     RCL8 = 2
 }
@@ -245,32 +244,8 @@ class SimpleAllies {
         this.myRequests.resource.push(args)
     }
 
-    requestDefense(args: DefenseRequest) {
-        this.myRequests.defense.push(args)
-    }
-
-    requestAttack(args: AttackRequest) {
-        this.myRequests.attack.push(args)
-    }
-
-    requestPlayer(args: PlayerRequest) {
-        this.myRequests.player.push(args)
-    }
-
-    requestWork(args: WorkRequest) {
-        this.myRequests.work.push(args)
-    }
-
     requestFunnel(args: FunnelRequest) {
         this.myRequests.funnel.push(args)
-    }
-
-    requestEcon(args: EconRequest) {
-        this.myRequests.econ = args
-    }
-
-    requestRoom(args: RoomRequest) {
-        this.myRequests.room.push(args)
     }
 }
 

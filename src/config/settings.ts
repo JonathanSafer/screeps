@@ -29,7 +29,6 @@ const settings = {
 
     miningDisabled: [], //cities that will not attempt any highway mining
     mineralAmount: 50000, // threshold to stop mining minerals
-    ghodiumAmount: 7000, // threshold to stop producing ghodium
     boostsNeeded: 6000, // boost needed per city for us to boost creeps
     boostAmount: 5000, // threshold to stop producing boosts (add ~8000 to this and ghodium amount since this does not include ready to go boosts in terminal)
     wallHeight: [0, 0, 0, 30000, 100000, 500000, 2000000, 5000000],
@@ -65,7 +64,6 @@ const settings = {
         runners: 15, // low rcl
         builders: 3, //TODO is this in use?
         transporters: 2,
-        miners: 1, // TODO: this shouldn't be in use anymore
     },
     motion: {
         backRoadPenalty: 1.5, // higher number prioritizes highways for long distance path planning

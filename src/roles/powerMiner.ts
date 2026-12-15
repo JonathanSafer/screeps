@@ -166,11 +166,6 @@ const rPM = {
         return closestHostile
     },
 
-    attackHostiles: function(creep, bank, hostiles){ //not in use. Will be used for self defense / harasser summon
-        if(creep && bank && hostiles)
-            return
-    },
-
     getBoosted: function(creep: Creep, boosts: string[]){
         const alreadyBoosted = creep.memory.boosted && creep.memory.boosted as number >= boosts.length
         if (!creep.memory.needBoost || alreadyBoosted) {

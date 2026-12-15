@@ -90,12 +90,6 @@ const rD = {
         //get boosted, may get boosted using same method as offensive creeps
     },
 
-    engage: function(creep){
-        return creep
-        //TODO
-        //attack designated weak target, or nearest target if no designation
-    },
-
     dormant: function(creep){
         if(Game.spawns[creep.memory.city].memory.towersActive){
             creep.memory.state = CS.ENGAGE
@@ -103,10 +97,5 @@ const rD = {
         return creep
         //if in a safe space, hibernate until towers active
     },
-
-    iOwn: function(roomName) {
-        const room = Game.rooms[roomName]
-        return (room && room.controller && room.controller.my)
-    }
 }
 export = rD

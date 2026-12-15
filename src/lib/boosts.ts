@@ -8,10 +8,8 @@ export const enum CreepActions {
     REPAIR = "repair",
     BUILD = "build",
     HEAL = "heal",
-    RANGED_HEAL = "rangedHeal",
     ATTACK = "attack",
     RANGED_ATTACK = "rangedAttack",
-    RANGED_MASS_ATTACK = "rangedMassAttack",
     MOVE = "fatigue",
     CARRY = "capacity",
     TOUGH = "damage"
@@ -99,22 +97,6 @@ export const boosts = {
             }
         }
         return boostsForRank
-    },
-
-    // given a creep action, return the body part that can be boosted to do that action
-    // TODO: maybe cache this?
-    mapActionToPart: function(creepAction: CreepActions) {
-        const bodyPart = _.findKey(BOOSTS, part =>
-            _.findKey(part, boost =>
-                _.find(Object.keys(boost), action =>
-                    action == creepAction
-                )
-            )
-        )
-        if (!bodyPart) {
-            Log.error(`No body part found for action ${creepAction}`)
-        }
-        return bodyPart
     },
 
     // given a creep action, return the body part that can be boosted to do that action

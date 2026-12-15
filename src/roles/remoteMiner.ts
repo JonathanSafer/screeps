@@ -240,25 +240,6 @@ const rM = {
         return false
     },
 
-    canCarry: function(creep){
-        return creep.getActiveBodyparts(CARRY) > 0
-    },
-
-    harvestTarget: function(creep: Creep) {
-        const source = Game.getObjectById(creep.memory.source)
-        if(!creep.pos.inRangeTo(source, 2)){
-            motion.newMove(creep, source.pos, 2)
-            return
-        }
-        if (creep.body.length === 15 && creep.pos.isNearTo(source) && Game.time % 2 === 0) {
-            return
-        }
-
-        if(a.harvest(creep, source) === 1 && !creep.memory.spawnBuffer){
-            creep.memory.spawnBuffer = PathFinder.search(Game.spawns[creep.memory.city].pos, source.pos).cost
-        }
-    },
-
     /** pick a target id for creep **/
     nextSource: function(creep: Creep) {
         if(creep.memory.flag){

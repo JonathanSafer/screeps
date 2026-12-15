@@ -12,7 +12,6 @@ var settings = {
     powerBuyVolume: 5000, // amount of power we will buy at once
 
     miningDisabled: ["W2N240"], //cities that will attempt any highway mining
-    ghodiumAmount: 7000, //threshold to stop producing ghodium
     boostsNeeded: 3000, // boosts needed per city of a kind for us to boost creeps
     boostAmount: 5000, //threshold to stop producing boosts (add ~8000 to this and ghodium amount since this does not include ready to go boosts in terminal)
     wallHeight: [0, 0, 0, 30000, 100000, 500000, 2000000, 10000000],

@@ -83,7 +83,6 @@ declare global {
         stats?: {
             [key: string]: number
         }
-        roomsSelected?: string[]
         gameState?: number
         counter?: number
         avgCpu?: number
@@ -224,17 +223,7 @@ declare global {
             comSend?: (string | number)[][]
             needPower?: boolean
             mineralRequest?: MineralCompoundConstant | MineralConstant
-            taskQueue?: Map<FerryTaskId, FerryTask>
         }
-    }
-    interface FerryTask {
-        resourceType: ResourceConstant
-        quantity: number
-        inProgress: boolean
-    }
-    interface FerryTaskId {
-        sourceId: Id<Structure>
-        targetId: Id<Structure>
     }
     interface Reactor {
         fill?: number
@@ -306,7 +295,6 @@ declare global {
     type LogMessage = string | (() => string)
     interface Log {
         error: (message: LogMessage) => void
-        warn: (message: LogMessage) => void
         warning: (message: LogMessage) => void
         info: (message: LogMessage) => void
         debug: (message: LogMessage) => void

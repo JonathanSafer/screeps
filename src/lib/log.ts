@@ -67,9 +67,6 @@ const log = {
     error: function(message: LogMessage) {
         emit("error", "red", "ERROR", message)
     },
-    warn: function(message: LogMessage) {
-        emit("warn", "orange", "WARNING", message)
-    },
     warning: function(message: LogMessage) {
         emit("warn", "orange", "WARNING", message)
     },

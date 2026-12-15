@@ -32,10 +32,6 @@ const rr = {
             rRo, rDM, rS, rQr, rRe, rRr, rBk, rSk]
     },
 
-    getCoreRoles: function() {
-        return [rF, rD, rT, rM, rR, rU, rB]
-    },
-
     getEmergencyRoles: function() {
         return [rF, rD, rT, rM, rR]
     }

@@ -481,23 +481,6 @@ const rQ = {
         }
     },
 
-    findClosestByPath: function(everythingByRoom: _.Dictionary<AllRoomStuff>){
-        const targets = []
-        Object.keys(everythingByRoom).forEach(function (roomName) {
-            if(everythingByRoom[roomName].hostiles){
-                const hostiles = (_.filter(everythingByRoom[roomName].hostiles, h => !rU.isOnEdge(h.pos)) as RoomObject[]).concat(everythingByRoom[roomName].structures)
-                targets.push(everythingByRoom[roomName].creeps[0].pos.findClosestByPath(hostiles))
-            }
-        })
-        if(!targets.length){
-            return null
-        } else if(targets.length == 1){
-            return targets[0]
-        } else {
-            return targets[0]
-        }
-    },
-
     getDamageTolerance: function(quad: Creep[]){
         if(!quad[0].memory.tolerance){
             const heals = quad[0].getActiveBodyparts(HEAL)

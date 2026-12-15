@@ -1,11 +1,4 @@
 const rL = {
-
-    // range needed to use these
-    UPGRADE: 3,
-    SOURCE: 1,
-    STORAGE: 1,
-    LINK: 1,
-
     fixCacheIfInvalid: function(room: Room) {
         const rN = room.name
         if (!Cache[rN]) Cache[rN] = {}

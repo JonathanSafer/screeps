@@ -352,6 +352,4 @@ export = {
     output: Profiler.output,
 
     registerObject: profileObjectFunctions,
-    registerFN: profileFunction,
-    registerClass: profileObjectFunctions,
 }
