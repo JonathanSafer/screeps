@@ -220,7 +220,7 @@ const p = {
         if(!spawn) return null
         const memory = spawn.memory
         const spawnFreeTime = memory.spawnAvailability
-        if(spawnFreeTime < settings.spawnFreeTime) return null
+        if(spawnFreeTime < settings.spawnFreeTime + settings.spawnFreeTimeBuffer) return null
         if(spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] < settings.energy.repair) return null
         let distance = 1
         const roomCoords = u.roomNameToPos(city.name)
@@ -234,6 +234,10 @@ const p = {
                         continue
                     const roomPos = [roomCoords[0] + i, roomCoords[1] + j]
                     const roomName = u.roomPosToName(roomPos)
+                    if(Memory.remoteCooldown && Memory.remoteCooldown[roomName]){
+                        if(Memory.remoteCooldown[roomName] > Game.time) continue
+                        delete Memory.remoteCooldown[roomName]
+                    }
                     const score = p.scoreRemoteRoom(roomName, spawn)
                     //lower score is better
                     if(score > 0 && (!remote || score < remote.score))
@@ -330,6 +334,8 @@ const p = {
 
     removeRemote: function(roomName, room){
         delete Memory.remotes[roomName]
+        if(!Memory.remoteCooldown) Memory.remoteCooldown = {}
+        Memory.remoteCooldown[roomName] = Game.time + 15000
         const memory = Memory.spawns[room + "0"]
         for(const sourceId in memory.sources){
             if(memory.sources[sourceId].roomName == roomName)
@@ -626,10 +632,6 @@ const p = {
     },
 
     fortify: function(room: Room){
-        if(room.controller.safeMode) return true
-        const spawn = Game.spawns[room.name + "0"]
-        if(spawn && spawn.memory.towersActive) return true
-        if(Memory.settings && u.findHostileCreeps(room).length) return true
         return room.controller.level >= 6 && !!room.storage && room.storage.store[RESOURCE_ENERGY] >= settings.energy.repair
     },
 
@@ -1058,8 +1060,11 @@ const p = {
             const source: Source = Game.getObjectById(sources[i])
             if(!source) continue
             const sourcePos = source.pos
+            if(sourcePos.roomName == room.name && room.memory.plan && room.memory.plan.buildings) continue
             const sourcePath = PathFinder.search(sourcePos, exits, {
-                plainCost: 4, swampCost: 5, maxRooms: sourcePos.roomName == room.name ? 1 : 5, 
+                plainCost: room.memory.plan && room.memory.plan.buildings ? 16 : 4,
+                swampCost: room.memory.plan && room.memory.plan.buildings ? 16 : 5,
+                maxRooms: sourcePos.roomName == room.name ? 1 : 5, 
                 roomCallback: function(roomName){
                     if(roomName == room.name)
                         return roadMatrix
@@ -1083,13 +1088,16 @@ const p = {
     getMineralPath: function(room: Room, exits, roadMatrix){
         const mineralPos = room.find(FIND_MINERALS)[0].pos
         const mineralPath = PathFinder.search(mineralPos, exits, {
-            plainCost: 4, swampCost: 4, maxRooms: 1, 
+            plainCost: room.memory.plan && room.memory.plan.buildings ? 16 : 4,
+            swampCost: room.memory.plan && room.memory.plan.buildings ? 16 : 4,
+            maxRooms: 1, 
             roomCallback: () => roadMatrix
         })
         return mineralPath.path.reverse()
     },
 
     getControllerPath: function(room: Room, exits, roadMatrix){
+        if(room.memory.plan && room.memory.plan.buildings) return []
         const path = []
         const structures = room.find(FIND_MY_STRUCTURES)
         const controller = _.find(structures, structure => structure.structureType === STRUCTURE_CONTROLLER)

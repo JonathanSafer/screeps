@@ -92,6 +92,9 @@ declare global {
         remotes?: {
             [key: string]: number
         }
+        remoteCooldown?: {
+            [key: string]: number
+        }
         profiler?: {
             disableTick: number
             enabledTick: number

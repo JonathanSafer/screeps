@@ -320,7 +320,7 @@ function updateDefender(spawn: StructureSpawn, rcl, creeps) {
             cU.scheduleIfNeeded(cN.DEFENDER_NAME, Math.min(Math.floor(hostiles/2), 4), true, spawn, creeps)
         }
     }
-    if(hostilesHere.length && (rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
+    if(_.some(hostilesHere, fightingHostile) && (rcl <= 2 || room.controller.safeModeCooldown) && !room.controller.safeMode)
         requestSupport(spawn, 1, rcl)
 }
 
@@ -442,8 +442,21 @@ function updateUpgrader(city: string, controller: StructureController, memory: S
         const upgradeStruct = link.getUpgradeLink(room)
         const upgradeEnergy = upgradeStruct && upgradeStruct.store[RESOURCE_ENERGY]
         let upgradersNeeded = Math.min(upgradersRequested - builders, upgraderSpots)
-        if(upgradersNeeded < 1 && upgraderSpots > 0 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0))
+        if(room.storage && rcl < 8){
+            const reserve = settings.energy.repair
+            const energy = bank.store[RESOURCE_ENERGY]
+            if(energy <= reserve){
+                upgradersNeeded = upgradeEnergy > 0 && upgraderSpots > 0 ? 1 : 0
+            } else if(upgraderSpots > 0){
+                const parts = types.getRecipe(cN.UPGRADER_NAME, room.energyCapacityAvailable, room).length || 1
+                const bySpawn = Math.max(1, Math.floor(CREEP_LIFE_TIME / (parts * CREEP_SPAWN_TIME) / 4))
+                const ratio = Math.min(1, (energy - reserve) / 30000)
+                const bySurplus = Math.max(1, Math.ceil(upgraderSpots * ratio))
+                upgradersNeeded = Math.min(upgraderSpots, bySpawn, bySurplus)
+            }
+        } else if(upgradersNeeded < 1 && upgraderSpots > 0 && (bank.store[RESOURCE_ENERGY] > 0 || upgradeEnergy > 0)){
             upgradersNeeded = 1
+        }
         cU.scheduleIfNeeded(cN.UPGRADER_NAME, upgradersNeeded, rcl >= 6, Game.spawns[city], creeps)
         if (controller.ticksToDowngrade < CONTROLLER_DOWNGRADE[rcl]/2){
             cU.scheduleIfNeeded(cN.UPGRADER_NAME, 1, rcl >= 6, Game.spawns[city], creeps)
@@ -766,13 +779,22 @@ function updateRemotes(city: string, myCreeps: Creep[]){
             }
             if(defcon == 3){
                 cU.scheduleIfNeeded(cN.HARASSER_NAME, 2, false, spawn, myCreeps, remotes[i], 300)
+                const remoteRoom = Game.rooms[remotes[i]]
+                const threat = remoteRoom && _.some(u.findHostileCreeps(remoteRoom), h => h.owner.username != "Source Keeper" && fightingHostile(h))
                 const quadRecipe = types.getRecipe(cN.QUAD_NAME, spawn.room.energyCapacityAvailable, spawn.room)
-                if(spawn.room.controller.level >= 4 && types.cost(quadRecipe) <= spawn.room.energyAvailable){
+                if(threat && spawn.room.controller.level >= 4 && types.cost(quadRecipe) <= spawn.room.energyAvailable){
                     cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
                 }
             }
         }
     }
+}
+
+function fightingHostile(hostile){
+    return hostile instanceof Creep && (hostile.getActiveBodyparts(ATTACK) > 0
+        || hostile.getActiveBodyparts(RANGED_ATTACK) > 0
+        || hostile.getActiveBodyparts(HEAL) > 0
+        || hostile.getActiveBodyparts(WORK) > 0)
 }
 
 function updateDEFCON(remote, harasserSize){
