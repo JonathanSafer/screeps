@@ -80,6 +80,7 @@ const p = {
             x: layout.anchor.x,
             y: layout.anchor.y,
             buildings: layout.buildings,
+            upgrade: layout.upgrade,
         }
     },
 
@@ -857,6 +858,10 @@ const p = {
     buildControllerLink: function(room: Room, rcl: number) {
         const spawn = Game.spawns[room.name + "0"]
         if(!spawn) return
+        if(!spawn.memory.upgradeLinkPos && room.memory.plan && room.memory.plan.upgrade){
+            const spot = room.memory.plan.upgrade
+            spawn.memory.upgradeLinkPos = spot.x * 50 + spot.y
+        }
         if(spawn.memory.upgradeLinkPos){
             const pos = spawn.memory.upgradeLinkPos
             if(rcl < 5){
@@ -1014,8 +1019,13 @@ const p = {
                     }
                 }
             })
+            const upgrade = room.memory.plan && room.memory.plan.upgrade
+            const controller = room.controller
             for(let j = 0; j < sourcePath.path.length; j++){
-                sourcePaths.push(sourcePath.path[j])
+                const step = sourcePath.path[j]
+                if(controller && Math.max(Math.abs(step.x - controller.pos.x), Math.abs(step.y - controller.pos.y)) <= 3) continue
+                if(upgrade && Math.max(Math.abs(step.x - upgrade.x), Math.abs(step.y - upgrade.y)) <= 1) continue
+                sourcePaths.push(step)
             }
         }
         return sourcePaths.reverse()
@@ -1039,8 +1049,12 @@ const p = {
             plainCost: 4, swampCost: 4, maxRooms: 1, 
             roomCallback: () => roadMatrix
         })
-        for(let i = 2; i < controllerPath.path.length; i++){// don't include first two paths (not needed)
-            path.push(controllerPath.path[i])
+        const upgrade = room.memory.plan && room.memory.plan.upgrade
+        for(let i = 0; i < controllerPath.path.length; i++){
+            const step = controllerPath.path[i]
+            if(Math.max(Math.abs(step.x - controllerPos.x), Math.abs(step.y - controllerPos.y)) <= 3) continue
+            if(upgrade && Math.max(Math.abs(step.x - upgrade.x), Math.abs(step.y - upgrade.y)) <= 1) continue
+            path.push(step)
         } 
         return path.reverse()
     },

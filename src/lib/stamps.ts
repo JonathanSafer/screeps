@@ -116,6 +116,174 @@ function walked(field: Int16Array, x: number, y: number) {
     return distance < 0 ? 250 : distance
 }
 
+function anchorClears(anchor: Tile, group: Piece[], controller: Tile) {
+    for (const piece of group) {
+        if (reach(controller, anchor.x + piece.x, anchor.y + piece.y) <= 4) return false
+    }
+    return true
+}
+
+function reach(a: Tile, x: number, y: number) {
+    return Math.max(Math.abs(a.x - x), Math.abs(a.y - y))
+}
+
+function upgradeContainer(controller: Tile, isOpen: (x: number, y: number) => boolean) {
+    let best: Tile = null
+    let bestScore = -1
+    for (let y = controller.y - 3; y <= controller.y + 3; y++) {
+        for (let x = controller.x - 3; x <= controller.x + 3; x++) {
+            if (!openTile(isOpen, x, y) || reach(controller, x, y) === 0 || reach(controller, x, y) > 3) continue
+            let score = 0
+            for (let ny = y - 1; ny <= y + 1; ny++) {
+                for (let nx = x - 1; nx <= x + 1; nx++) {
+                    if (nx === x && ny === y) continue
+                    if (openTile(isOpen, nx, ny) && reach(controller, nx, ny) <= 3) score++
+                }
+            }
+            if (score > bestScore) {
+                best = { x, y }
+                bestScore = score
+            }
+        }
+    }
+    return best
+}
+
+function reserveAround(controller: Tile, container: Tile, isOpen: (x: number, y: number) => boolean) {
+    const reserve = new Set<number>()
+    for (let y = controller.y - 4; y <= controller.y + 4; y++) {
+        for (let x = controller.x - 4; x <= controller.x + 4; x++) {
+            if (openTile(isOpen, x, y) && reach(controller, x, y) <= 3) reserve.add(key(x, y))
+        }
+    }
+    if (!container) return reserve
+    reserve.add(key(container.x, container.y))
+    for (const [dx, dy] of STEPS) {
+        const x = container.x + dx
+        const y = container.y + dy
+        if (x > 0 && y > 0 && x < 49 && y < 49) reserve.add(key(x, y))
+    }
+    return reserve
+}
+
+function walkFrom(isOpen: (x: number, y: number) => boolean, seeds: Tile[]) {
+    const dist = new Int16Array(2500)
+    dist.fill(-1)
+    const queue: number[] = []
+    for (const seed of seeds) {
+        if (!openTile(isOpen, seed.x, seed.y) || dist[key(seed.x, seed.y)] !== -1) continue
+        dist[key(seed.x, seed.y)] = 0
+        queue.push(key(seed.x, seed.y))
+    }
+    let read = 0
+    while (read < queue.length) {
+        const index = queue[read++]
+        const x = index % 50
+        const y = Math.floor(index / 50)
+        const next = dist[index] + 1
+        for (const [dx, dy] of STEPS) {
+            const nx = x + dx
+            const ny = y + dy
+            if (dx && dy && !openTile(isOpen, x + dx, y) && !openTile(isOpen, x, y + dy)) continue
+            if (!openTile(isOpen, nx, ny)) continue
+            const nIndex = key(nx, ny)
+            if (dist[nIndex] !== -1) continue
+            dist[nIndex] = next
+            queue.push(nIndex)
+        }
+    }
+    return dist
+}
+
+function outsideReserve(controller: Tile, reserve: Set<number>, isOpen: (x: number, y: number) => boolean) {
+    const seeds: Tile[] = []
+    for (let y = 1; y < 49; y++) {
+        for (let x = 1; x < 49; x++) {
+            if (!openTile(isOpen, x, y) || reserve.has(key(x, y))) continue
+            for (const [dx, dy] of STEPS) {
+                const nx = x + dx
+                const ny = y + dy
+                if (reserve.has(key(nx, ny))) {
+                    seeds.push({ x, y })
+                    break
+                }
+            }
+        }
+    }
+    return seeds
+}
+
+function stripReserveRoads(placed: Placed, used: Set<number>, reserve: Set<number>) {
+    if (!placed.road) return
+    placed.road = placed.road.filter(tile => {
+        if (!reserve.has(key(tile.x, tile.y))) return true
+        used.delete(key(tile.x, tile.y))
+        return false
+    })
+}
+
+function layPath(from: Tile, goal: (x: number, y: number) => boolean, stepOk: (x: number, y: number) => boolean, placed: Placed, used: Set<number>) {
+    const prev = new Int16Array(2500)
+    prev.fill(-2)
+    const start = key(from.x, from.y)
+    prev[start] = -1
+    const queue = [start]
+    let read = 0
+    let found = -1
+    while (read < queue.length) {
+        const index = queue[read++]
+        const x = index % 50
+        const y = Math.floor(index / 50)
+        if (index !== start && goal(x, y)) {
+            found = index
+            break
+        }
+        for (const [dx, dy] of STEPS) {
+            const nx = x + dx
+            const ny = y + dy
+            if (dx && dy && !stepOk(x + dx, y) && !stepOk(x, y + dy)) continue
+            if (!stepOk(nx, ny)) continue
+            const nIndex = key(nx, ny)
+            if (prev[nIndex] !== -2) continue
+            prev[nIndex] = index
+            queue.push(nIndex)
+        }
+    }
+    if (found < 0) return false
+    let cursor = found
+    while (cursor !== start && cursor >= 0) {
+        const x = cursor % 50
+        const y = Math.floor(cursor / 50)
+        if (!used.has(key(x, y))) addTile(placed, "road", { x, y }, used)
+        cursor = prev[cursor]
+    }
+    return true
+}
+
+function linkOutside(placed: Placed, used: Set<number>, reserve: Set<number>, container: Tile, sources: Tile[], isOpen: (x: number, y: number) => boolean) {
+    stripReserveRoads(placed, used, reserve)
+    const spawn = placed.spawn[0]
+    const deliveries: Tile[] = []
+    for (const [dx, dy] of STEPS) {
+        const x = container.x + dx
+        const y = container.y + dy
+        if (openTile(isOpen, x, y)) deliveries.push({ x, y })
+    }
+    deliveries.sort((a, b) => Math.max(Math.abs(a.x - spawn.x), Math.abs(a.y - spawn.y)) - Math.max(Math.abs(b.x - spawn.x), Math.abs(b.y - spawn.y)))
+    const roadOk = (x: number, y: number, goalX: number, goalY: number) => {
+        if (x === goalX && y === goalY) return openTile(isOpen, x, y)
+        if (!openTile(isOpen, x, y) || reserve.has(key(x, y))) return false
+        if (!used.has(key(x, y))) return true
+        return !!placed.road && placed.road.some(tile => tile.x === x && tile.y === y)
+    }
+    for (const delivery of deliveries) {
+        if (layPath(spawn, (x, y) => x === delivery.x && y === delivery.y, (x, y) => roadOk(x, y, delivery.x, delivery.y), placed, used)) break
+    }
+    for (const source of sources) {
+        layPath(spawn, (x, y) => reach(source, x, y) <= 1 && !reserve.has(key(x, y)), (x, y) => roadOk(x, y, -1, -1), placed, used)
+    }
+}
+
 function travelCost(anchor: Tile, sourceFields: Int16Array[], controllerField: Int16Array) {
     const x = anchor.x + spawns[0].x
     const y = anchor.y + spawns[0].y
@@ -242,12 +410,16 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     if (fixedSpawn) {
         const anchor = anchorForSpawn(fixedSpawn)
         const empty = new Set<number>()
-        if (fits(anchor, structures, isOpen, empty)) lockedFull = anchor
-        else if (fits(anchor, core, isOpen, empty)) lockedCore = anchor
+        if (fits(anchor, structures, isOpen, empty) && anchorClears(anchor, structures, controller)) lockedFull = anchor
+        else if (fits(anchor, core, isOpen, empty) && anchorClears(anchor, core, controller)) lockedCore = anchor
         else open = (x, y) => isOpen(x, y) && Math.max(Math.abs(x - fixedSpawn.x), Math.abs(y - fixedSpawn.y)) > 1
     }
     const terrainOpen = open
-    open = (x, y) => terrainOpen(x, y) && x >= 4 && y >= 4 && x <= 45 && y <= 45
+    const container = upgradeContainer(controller, terrainOpen)
+    const reserve = reserveAround(controller, container, terrainOpen)
+    const aroundBase = (x: number, y: number) => terrainOpen(x, y) && x >= 4 && y >= 4 && x <= 45 && y <= 45 && !reserve.has(key(x, y))
+    const aroundTravel = (x: number, y: number) => terrainOpen(x, y) && !reserve.has(key(x, y))
+    open = aroundBase
     const dist = distanceTransform(open)
     const used = new Set<number>()
     const placed: Placed = {}
@@ -255,8 +427,8 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     let controllerField: Int16Array = null
     const travel = () => {
         if (!sourceFields) {
-            sourceFields = sources.map(source => walkDistance(open, source))
-            controllerField = walkDistance(open, controller)
+            sourceFields = sources.map(source => walkDistance(aroundTravel, source))
+            controllerField = walkFrom(aroundTravel, outsideReserve(controller, reserve, terrainOpen))
         }
         return { sourceFields, controllerField }
     }
@@ -271,7 +443,8 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
     if (fullAnchor) {
         occupy(fullAnchor, structures, placed, used)
         occupy(fullAnchor, roads, placed, used)
-        return { anchor: fullAnchor, buildings: placed, mode: "full" as const, counts: counts(placed) }
+        if (container) linkOutside(placed, used, reserve, container, sources, terrainOpen)
+        return { anchor: fullAnchor, buildings: placed, mode: "full" as const, counts: counts(placed), upgrade: container }
     }
     const coreAnchor = coreCandidate
     if (!coreAnchor) return null
@@ -316,7 +489,8 @@ export function planLayout(isOpen: (x: number, y: number) => boolean, sources: T
         }
     }
     if (!complete(placed)) return null
-    return { anchor: coreAnchor, buildings: placed, mode: "stamps" as const, counts: counts(placed) }
+    if (container) linkOutside(placed, used, reserve, container, sources, terrainOpen)
+    return { anchor: coreAnchor, buildings: placed, mode: "stamps" as const, counts: counts(placed), upgrade: container }
 }
 
 export function planRoom(

@@ -245,6 +245,7 @@ declare global {
             cutFail?: number
             ramps?: string
             buildings?: { [type: string]: { x: number, y: number }[] }
+            upgrade?: { x: number, y: number }
         }
         city?: string
         rcl?: number
