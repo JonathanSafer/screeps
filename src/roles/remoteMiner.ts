@@ -74,6 +74,9 @@ const rM = {
     },
 
     checkRespawn: function(creep: Creep) {
+        const pos = creep.memory.sourcePos
+        if(creep.getActiveBodyparts(MOVE) == 0 && pos && (creep.pos.roomName != pos.roomName || Math.max(Math.abs(creep.pos.x - pos.x), Math.abs(creep.pos.y - pos.y)) > 1))
+            return
         if(creep.ticksToLive == creep.memory.spawnBuffer + (creep.body.length * CREEP_SPAWN_TIME)) {
             const spawn = Game.spawns[creep.memory.city]
             const creeps = u.splitCreepsByCity()[creep.memory.city]

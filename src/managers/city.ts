@@ -566,7 +566,7 @@ function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
             const minHits = _.min(walls, wall => wall.hits).hits
             const defenseMode = !spawn.room.controller.safeMode && spawn.room.controller.safeModeCooldown
             const wallHeight = Game.gcl.level < settings.wallHeightGCL ? settings.wallHeight[Math.min(rcl - 1, 3)] : settings.wallHeight[rcl - 1] *  spawn.memory.wallMultiplier
-            if(minHits < wallHeight || defenseMode){
+            if(minHits < wallHeight || (defenseMode && Game.gcl.level >= settings.wallHeightGCL)){
                 cU.scheduleIfNeeded(cN.BUILDER_NAME, 3, rcl >= 6, spawn, creeps)
                 return
             }

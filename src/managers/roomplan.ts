@@ -25,6 +25,75 @@ function buildingReady(room: Room, x, y, type){
     return !!_.find(pos.lookFor(LOOK_CONSTRUCTION_SITES), s => s.structureType == type)
 }
 
+// The two tiles inside a room edge cannot hold a wall, and a protected tile
+// next to them is connected to the exit. Keep the cut inside that band.
+const CUT_INSET = 4
+
+function insetRect(rect){
+    const x1 = Math.max(rect.x1, CUT_INSET)
+    const y1 = Math.max(rect.y1, CUT_INSET)
+    const x2 = Math.min(rect.x2, 49 - CUT_INSET)
+    const y2 = Math.min(rect.y2, 49 - CUT_INSET)
+    if(x2 - x1 < 2 || y2 - y1 < 2) return null
+    return { x1, y1, x2, y2 }
+}
+
+function enclosedExtra(pos){
+    const rect = rectAround(pos.x, pos.y, 1)
+    if(rect.x1 < CUT_INSET || rect.y1 < CUT_INSET || rect.x2 > 49 - CUT_INSET || rect.y2 > 49 - CUT_INSET) return null
+    return rect
+}
+
+function travelGates(roomName: string, origin, goals, tiles){
+    if(!origin || !goals.length || !tiles.length) return ""
+    const terrain = Game.map.getRoomTerrain(roomName)
+    const cut = new Uint8Array(2500)
+    for(const tile of tiles) cut[tile.x * 50 + tile.y] = 1
+    const goal = new Uint8Array(2500)
+    for(const pos of goals){
+        if(pos.x < 1 || pos.y < 1 || pos.x > 48 || pos.y > 48) continue
+        goal[pos.x * 50 + pos.y] = 1
+    }
+    const prev = new Int16Array(2500)
+    prev.fill(-1)
+    const start = origin.x * 50 + origin.y
+    const queue = [start]
+    prev[start] = start
+    let found = -1
+    let read = 0
+    while(read < queue.length){
+        const index = queue[read++]
+        if(goal[index] && index !== start){
+            found = index
+            break
+        }
+        const x = Math.floor(index / 50)
+        const y = index % 50
+        for(let dx = -1; dx <= 1; dx++){
+            for(let dy = -1; dy <= 1; dy++){
+                if(!dx && !dy) continue
+                const nx = x + dx
+                const ny = y + dy
+                if(nx < 1 || ny < 1 || nx > 48 || ny > 48) continue
+                if(terrain.get(nx, ny) & TERRAIN_MASK_WALL) continue
+                if(dx && dy && ((terrain.get(x + dx, y) & TERRAIN_MASK_WALL) || (terrain.get(x, y + dy) & TERRAIN_MASK_WALL))) continue
+                const next = nx * 50 + ny
+                if(prev[next] !== -1) continue
+                prev[next] = index
+                queue.push(next)
+            }
+        }
+    }
+    if(found < 0) return ""
+    const gates = []
+    let cur = found
+    while(cur !== start){
+        if(cut[cur]) gates.push(cur)
+        cur = prev[cur]
+    }
+    return gates.join(",")
+}
+
 const p = {
     judgeNextRoom: function(){
         if(!Cache.roomData) return true
@@ -661,13 +730,38 @@ const p = {
         }
         if(Game.cpu.bucket < settings.bucket.colony) return
         const buildings = plan.buildings
-        const chosen = p.chooseCut(room.name, buildings, room.controller.pos, room.find(FIND_SOURCES).map(source => source.pos))
+        const sources = room.find(FIND_SOURCES)
+        const chosen = p.chooseCut(room.name, buildings, room.controller.pos, sources.map(source => source.pos))
         if(!chosen){
             plan.cutFail = 1
             return
         }
         plan.cut = chosen.tiles.map(tile => tile.x * 50 + tile.y).join(",")
         if(chosen.ramps.length) plan.ramps = chosen.ramps.map(tile => tile.x * 50 + tile.y).join(",")
+        const origin = (buildings.storage && buildings.storage[0]) || (buildings.spawn && buildings.spawn[0])
+        const terrain = Game.map.getRoomTerrain(room.name)
+        const gates = []
+        const spotsAround = (x, y, range) => {
+            const spots = []
+            for(let dx = -range; dx <= range; dx++){
+                for(let dy = -range; dy <= range; dy++){
+                    if(!dx && !dy) continue
+                    const nx = x + dx
+                    const ny = y + dy
+                    if(nx < 1 || ny < 1 || nx > 48 || ny > 48) continue
+                    if(terrain.get(nx, ny) & TERRAIN_MASK_WALL) continue
+                    spots.push({ x: nx, y: ny })
+                }
+            }
+            return spots
+        }
+        for(const source of sources){
+            const packed = travelGates(room.name, origin, spotsAround(source.pos.x, source.pos.y, 1), chosen.tiles)
+            if(packed) gates.push(packed)
+        }
+        const controllerGates = travelGates(room.name, origin, spotsAround(room.controller.pos.x, room.controller.pos.y, 3), chosen.tiles)
+        if(controllerGates) gates.push(controllerGates)
+        if(gates.length) plan.gates = gates.join(",")
         p.buildStoredCut(room, plan)
     },
 
@@ -748,15 +842,22 @@ const p = {
 
     chooseCut: function(roomName, buildings, controller, sources){
         const bounds = p.structureBounds(buildings)
-        const extras = [rectAround(controller.x, controller.y, 1)]
-        for(const source of sources) extras.push(rectAround(source.x, source.y, 1))
+        const extras = []
+        const controllerRect = enclosedExtra(controller)
+        if(controllerRect) extras.push(controllerRect)
+        for(const source of sources){
+            const rect = enclosedExtra(source)
+            if(rect) extras.push(rect)
+        }
         const total = bounds.structures.length
-        const wide = getCutTiles(roomName, [p.baseRect(bounds, 3)].concat(extras))
+        const wideRect = insetRect(p.baseRect(bounds, 3))
+        const wide = wideRect ? getCutTiles(roomName, [wideRect].concat(extras)) : []
         if(wide.length && wide.length <= 100){
             const exposed = p.exposedStructures(bounds.structures, p.outsideOf(roomName, wide))
             if(exposed.length <= 12 && exposed.length * 2 < total) return { tiles: wide, ramps: exposed, fallback: false }
         }
-        const tiles = getCutTiles(roomName, [p.baseRect(bounds, 1)].concat(extras))
+        const tightRect = insetRect(p.baseRect(bounds, 1))
+        const tiles = tightRect ? getCutTiles(roomName, [tightRect].concat(extras)) : []
         if(!tiles.length) return null
         const ramps = p.exposedStructures(bounds.structures, p.outsideOf(roomName, tiles))
         if(ramps.length * 2 >= total) return null
@@ -768,6 +869,10 @@ const p = {
         const roads = {}
         if(plan.buildings.road){
             for(const road of plan.buildings.road) roads[road.x * 50 + road.y] = 1
+        }
+        const gates = {}
+        if(plan.gates){
+            for(const packed of plan.gates.split(",")) if(packed) gates[parseInt(packed)] = 1
         }
         for(const packed of plan.cut.split(",")){
             const index = parseInt(packed)
@@ -786,7 +891,7 @@ const p = {
             if(blocked) continue
             const planned = plannedBuilding(plan, x, y)
             if(planned && !buildingReady(room, x, y, planned)) continue
-            const rampart = !!planned || structures.length || roads[index] || pos.getRangeTo(room.controller) <= 3
+            const rampart = !!planned || structures.length || roads[index] || gates[index] || pos.getRangeTo(room.controller) <= 3
             p.buildConstructionSite(room, rampart ? STRUCTURE_RAMPART : STRUCTURE_WALL, pos)
         }
         if(!plan.ramps) return

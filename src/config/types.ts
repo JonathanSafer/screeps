@@ -187,7 +187,10 @@ function minerBody(energyAvailable: number, rcl: number, room: Room, flag: Id<So
         energyAvailable = Math.max(energyAvailable, 300)
     let works = Math.floor((energyAvailable) / BODYPART_COST[WORK])
     let pc = null
-    const roomType = roomU.getMiningRoomType(flag)
+    let roomType = roomU.getMiningRoomType(flag)
+    const home = Game.spawns[room.name + "0"]
+    const spot = home && home.memory.sources && flag && home.memory.sources[flag as string]
+    if (spot && spot.roomName == room.name) roomType = roomU.miningRoomType.LOCAL
     if (rcl < 3 && roomType != roomU.miningRoomType.LOCAL) {
         return body([3], [WORK])
     }
