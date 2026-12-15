@@ -14,7 +14,7 @@ const actions = {
         }
         case OK:
             if (logSuccess) {
-                Log.debug(() => creep.name + " at " + creep.pos + ": " + fnToTry.toString())
+                if (DEBUG) Log.debug(() => creep.name + " at " + creep.pos + ": " + fnToTry.toString())
             }
             return 1
         case ERR_BUSY:
@@ -26,7 +26,7 @@ const actions = {
             return result
         default:
             if (creep.hits == creep.hitsMax) {
-                Log.debug(() => `${creep.memory.role} at ${creep.pos} operating on ${location}: ${result.toString()}`)
+                if (DEBUG) Log.debug(() => `${creep.memory.role} at ${creep.pos} operating on ${location}: ${result.toString()}`)
             }
             return result
         }

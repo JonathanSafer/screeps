@@ -1,4 +1,7 @@
 import commonjs from '@rollup/plugin-commonjs';
+import replace from '@rollup/plugin-replace';
+
+const debug = process.env.DEBUG === '1';
 
 export default {
       input: 'built/main.js',
@@ -7,8 +10,16 @@ export default {
               format: 'cjs',
               exports: 'named'
             },
-      plugins: [commonjs({
-        ignoreGlobal: false,
-        ignore: ["conditional-runtime-dependency"],
-      })]
+      plugins: [
+        replace({
+          preventAssignment: true,
+          values: {
+            DEBUG: debug ? 'true' : 'false',
+          },
+        }),
+        commonjs({
+          ignoreGlobal: false,
+          ignore: ["conditional-runtime-dependency"],
+        }),
+      ]
 };

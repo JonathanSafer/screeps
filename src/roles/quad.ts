@@ -99,7 +99,7 @@ const rQ = {
             range++
         }
         if(!formPoint){
-            Log.debug("no form point")
+            if (DEBUG) Log.debug("no form point")
             return
         }
         for(let i = 0; i < quad.length; i++){

@@ -277,6 +277,7 @@ declare global {
      }
     
     var PServ: boolean
+    const DEBUG: boolean
     var Log: Log
     var Tmp: Tmp
     type Tmp = TmpDict & { 
@@ -308,6 +309,8 @@ declare global {
         info: (message: LogMessage) => void
         debug: (message: LogMessage) => void
         console: (message: LogMessage) => void
+        beginTick: () => void
+        flush: () => void
     }
     interface Position {
         x?: number

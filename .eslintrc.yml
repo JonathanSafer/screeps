@@ -11,6 +11,7 @@ globals:
   Atomics: readonly
   SharedArrayBuffer: readonly
   Cache: writable
+  DEBUG: readonly
   Log: writable
   T: writable
   PIXEL: readonly

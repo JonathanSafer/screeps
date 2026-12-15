@@ -80,7 +80,7 @@ const m = {
             }
             ccache.pathFail = 1
             if (ccache.pathFail > 2) {
-                Log.debug(() => `Pathing failure at ${creep.pos}. Target: ${endPos}. Range: ${range}`)
+                if (DEBUG) Log.debug(() => `Pathing failure at ${creep.pos}. Target: ${endPos}. Range: ${range}`)
             }
         }
     },
@@ -106,7 +106,7 @@ const m = {
         } else {
             const route = m.getRoute(creep.pos.roomName, endPos.roomName, avoidEnemies)
             if(route == ERR_NO_PATH){
-                Log.debug(() => `No route from ${creep.pos} to ${endPos}`)
+                if (DEBUG) Log.debug(() => `No route from ${creep.pos} to ${endPos}`)
                 return false
             }
             //we can assume that the route has length 
