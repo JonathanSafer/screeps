@@ -478,6 +478,23 @@ function standDistance(tile: Tile, dist: Int16Array, walk: (x: number, y: number
     return best
 }
 
+function placedBounds(placed: Placed) {
+    let minX = 48
+    let minY = 48
+    let maxX = 1
+    let maxY = 1
+    for (const type of Object.keys(placed)) {
+        if (type === "road" || type === "extension") continue
+        for (const tile of placed[type] || []) {
+            minX = Math.min(minX, tile.x)
+            minY = Math.min(minY, tile.y)
+            maxX = Math.max(maxX, tile.x)
+            maxY = Math.max(maxY, tile.y)
+        }
+    }
+    return { minX, minY, maxX, maxY }
+}
+
 function stripExtensions(placed: Placed, used: Set<number>) {
     if (!placed.extension) return
     for (const tile of placed.extension) used.delete(key(tile.x, tile.y))
@@ -488,13 +505,17 @@ function layExtensionClovers(placed: Placed, used: Set<number>, terrainOpen: (x:
     stripExtensions(placed, used)
     const origins = [placed.storage && placed.storage[0], placed.spawn && placed.spawn[0]].filter(Boolean)
     const storage = origins[0]
-    for (let guard = 0; guard < 40 && placed.extension.length < REQUIRED.extension; guard++) {
+    const hub = placedBounds(placed)
+    const inHub = (x: number, y: number, pad: number) => x >= hub.minX - pad && x <= hub.maxX + pad && y >= hub.minY - pad && y <= hub.maxY + pad
+    for (const pad of [3, 5, 8]) {
+        if (placed.extension.length >= REQUIRED.extension) break
+        for (let guard = 0; guard < 40 && placed.extension.length < REQUIRED.extension; guard++) {
         const blocked = extensionBlocked(placed)
         const { dist, walk } = floodFrom(terrainOpen, blocked, origins)
         let best = null
         for (let y = 1; y < 49; y++) {
             for (let x = 1; x < 49; x++) {
-                if (!aroundBase(x, y) || used.has(key(x, y))) continue
+                if (!aroundBase(x, y) || !inHub(x, y, pad) || used.has(key(x, y))) continue
                 let entrance = null
                 let entranceDist = 9999
                 const spots = []
@@ -508,14 +529,14 @@ function layExtensionClovers(placed: Placed, used: Set<number>, terrainOpen: (x:
                             entranceDist = distance
                         }
                     }
-                    if (aroundBase(nx, ny) && !used.has(key(nx, ny)) && spawnStaysOpen(placed, terrainOpen, { x: nx, y: ny }))
+                    if (aroundBase(nx, ny) && inHub(nx, ny, pad) && !used.has(key(nx, ny)) && spawnStaysOpen(placed, terrainOpen, { x: nx, y: ny }))
                         spots.push({ x: nx, y: ny })
                 }
                 if (!entrance) continue
-                const room = REQUIRED.extension - placed.extension.length
-                const ext = spots.filter(spot => spot.x !== entrance.x || spot.y !== entrance.y).slice(0, Math.min(3, room))
+                const roomLeft = REQUIRED.extension - placed.extension.length
+                const ext = spots.filter(spot => spot.x !== entrance.x || spot.y !== entrance.y).slice(0, Math.min(3, roomLeft))
                 if (!ext.length) continue
-                if (!best || ext.length > best.ext.length || (ext.length === best.ext.length && entranceDist < best.dist))
+                if (!best || entranceDist < best.dist || (entranceDist === best.dist && ext.length > best.ext.length))
                     best = { x, y, entrance, ext, dist: entranceDist }
             }
         }
@@ -524,6 +545,7 @@ function layExtensionClovers(placed: Placed, used: Set<number>, terrainOpen: (x:
         if (!used.has(key(best.entrance.x, best.entrance.y)))
             addTile(placed, "road", best.entrance, used)
         for (const tile of best.ext) addTile(placed, "extension", tile, used)
+        }
     }
     for (let guard = 0; placed.extension.length < REQUIRED.extension && guard < REQUIRED.extension; guard++) {
         const blocked = extensionBlocked(placed)
@@ -532,7 +554,7 @@ function layExtensionClovers(placed: Placed, used: Set<number>, terrainOpen: (x:
         let bestDist = 9999
         for (let y = 1; y < 49; y++) {
             for (let x = 1; x < 49; x++) {
-                if (!aroundBase(x, y) || used.has(key(x, y))) continue
+                if (!aroundBase(x, y) || !inHub(x, y, 8) || used.has(key(x, y))) continue
                 if (!spawnStaysOpen(placed, terrainOpen, { x, y })) continue
                 const distance = standDistance({ x, y }, dist, walk)
                 if (distance < 0 || distance >= bestDist) continue

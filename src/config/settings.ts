@@ -33,6 +33,7 @@ const settings = {
     boostAmount: 5000, // threshold to stop producing boosts (add ~8000 to this and ghodium amount since this does not include ready to go boosts in terminal)
     wallHeight: [0, 0, 0, 30000, 100000, 500000, 2000000, 5000000],
     wallHeightGCL: 3, // GCL threshold to start building walls to `wallHeight` level
+    earlyWallSafeMode: 4000, // ticks of safe mode left before the first cut is placed
     flagCleanup: 2000, //interval to update old flags
     depositFlagRemoveTime: 100000, //ticks after deposit flag is placed after which it should be removed regardless of deposit status
     addRemote: 0.7,

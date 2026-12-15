@@ -618,7 +618,7 @@ const p = {
         }
         if(room.controller.level >= 2) p.buildControllerLink(room, room.controller.level)
         if(!noobMode || room.energyCapacityAvailable >= 800) p.buildRoads(room, plan)
-        if(room.controller.level >= 4 && room.storage && p.fortify(room)) p.ensureCut(room, plan)
+        if(p.wantCut(room)) p.ensureCut(room, plan)
         if(room.controller.level >= 6){
             p.buildExtractor(room)
             p.buildSourceLinks(room)
@@ -629,8 +629,14 @@ const p = {
         return room.controller.level >= 6 && !!room.storage && room.storage.store[RESOURCE_ENERGY] >= settings.energy.repair
     },
 
+    wantCut: function(room: Room){
+        if(room.storage) return true
+        const left = room.controller && room.controller.safeMode
+        return !!left && left < settings.earlyWallSafeMode
+    },
+
     ensureCut: function(room: Room, plan){
-        if(!p.fortify(room)) return
+        if(!p.wantCut(room)) return
         if(plan.cut || plan.cutFail){
             if(plan.cut) p.buildStoredCut(room, plan)
             return

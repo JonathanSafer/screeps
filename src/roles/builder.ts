@@ -7,6 +7,7 @@ import rD = require("./defender")
 import motion = require("../lib/motion")
 import baseArea = require("../lib/baseArea")
 import { cN, BodyType } from "../lib/creepNames"
+import settings = require("../config/settings")
 import { CreepActions as cA } from "../lib/boosts"
 
 const rB = {
@@ -95,7 +96,10 @@ const rB = {
         const lookTime = 5
         if(creep.memory.repair){//check for target and repair
             const target = Game.getObjectById(creep.memory.repair)
-            if(target){//if there is a target, repair it
+            const cap = Game.gcl.level < settings.wallHeightGCL ? settings.wallHeight[3] : Infinity
+            if(target && (target.structureType == STRUCTURE_WALL || target.structureType == STRUCTURE_RAMPART) && target.hits >= cap)
+                creep.memory.repair = null
+            else if(target){//if there is a target, repair it
                 if(creep.repair(target) === ERR_NOT_IN_RANGE){
                     const box = creep.pos.roomName == Game.spawns[creep.memory.city].pos.roomName 
                         && Game.spawns[creep.memory.city].memory.towersActive 
@@ -119,7 +123,8 @@ const rB = {
                 creep.memory.repair = nukeRampart.id
                 return
             }
-            const walls = _.filter(buildings, struct => ([STRUCTURE_RAMPART, STRUCTURE_WALL] as string[]).includes(struct.structureType) && !roomU.isNukeRampart(struct.pos))
+            const cap = Game.gcl.level < settings.wallHeightGCL ? settings.wallHeight[3] : Infinity
+            const walls = _.filter(buildings, struct => ([STRUCTURE_RAMPART, STRUCTURE_WALL] as string[]).includes(struct.structureType) && !roomU.isNukeRampart(struct.pos) && struct.hits < cap)
             if(walls.length){//find lowest hits wall
                 const minWall = _.min(walls, wall => wall.hits)
                 creep.memory.repair = minWall.id

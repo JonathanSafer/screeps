@@ -38,7 +38,7 @@ function queueWalkingMiners(spawn: StructureSpawn, creeps: Creep[]){
             }
             continue
         }
-        if(affordable) continue
+        if(affordable || Game.time % 50 != 0) continue
         sq.schedule(spawn, cN.REMOTE_MINER_NAME, false, id, budget)
         const walker = spawn.memory.sq.pop()
         walker.mobile = true
