@@ -222,6 +222,13 @@ const p = {
         const memory = spawn.memory
         const spawnFreeTime = memory.spawnAvailability
         if(spawnFreeTime < settings.spawnFreeTime) return null
+        // PServ GCL race: tip reserved 5 remotes while upgrader WORK was 0.
+        // Cap at 4 until GCL 2. Cap-at-2 (d7f4df9) starved RCL3.
+        if(PServ && Game.gcl.level < 2){
+            const remoteRooms = Object.keys(_.countBy(memory.sources, s => s.roomName))
+                .filter(r => r != city.name)
+            if(remoteRooms.length >= 4) return null
+        }
         let distance = 1
         const roomCoords = u.roomNameToPos(city.name)
         while(!remote){
