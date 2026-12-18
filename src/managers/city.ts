@@ -748,8 +748,10 @@ function updateRemotes(city: string, myCreeps: Creep[]){
                 cU.scheduleIfNeeded(cN.HARASSER_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
             }
             if(defcon == 3){
+                // PServ GCL race: quads starve the spawn queue before GCL 2; harassers only.
                 cU.scheduleIfNeeded(cN.HARASSER_NAME, 2, false, spawn, myCreeps, remotes[i], 300)
-                cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
+                if(!(PServ && Game.gcl.level < 2))
+                    cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
             }
         }
     }
