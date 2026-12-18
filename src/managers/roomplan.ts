@@ -475,7 +475,9 @@ const p = {
                 if(!noobMode || room.energyCapacityAvailable >= 800){//rcl3 with extensions done
                     p.buildRoads(room, plan)
                 }
-                if (room.controller.level >= 4 && room.storage) {
+                // PServ GCL race: walls sink energy that should hit the controller until GCL 2.
+                if (room.controller.level >= 4 && room.storage
+                    && !(PServ && Game.gcl.level < 2)) {
                     p.buildWalls(room, plan)
                 }
                 if (room.controller.level >= 6) {

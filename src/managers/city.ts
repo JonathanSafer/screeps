@@ -483,7 +483,8 @@ function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
         }
     }
     if(rcl >= 4 && Game.cpu.bucket > settings.bucket.repair + settings.bucket.range * cityFraction(room.name) && spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] > settings.energy.repair){
-        const walls = _.filter(spawn.room.find(FIND_STRUCTURES), 
+        // PServ GCL race: do not staff wall builders until GCL 2.
+        const walls = (PServ && Game.gcl.level < 2) ? [] : _.filter(spawn.room.find(FIND_STRUCTURES), 
             struct => ([STRUCTURE_RAMPART, STRUCTURE_WALL] as string[]).includes(struct.structureType) 
             && !roomU.isNukeRampart(struct.pos))
         if(walls.length){//find lowest hits wall
