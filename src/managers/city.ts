@@ -239,8 +239,10 @@ function updateMilitary(city: string, memory, rooms, spawn, creeps) {
     const flags = ["harass", "powerMine", "deposit"]
     const roles = [cN.HARASSER_NAME, cN.POWER_MINER_NAME, cN.DEPOSIT_MINER_NAME]
     for (let i = 0; i < flags.length; i++) {
-        const flagName = city + flags[i]
         const role = roles[i]
+        // PServ GCL race: highway power/deposit miners steal spawn until GCL 2. Harassers stay.
+        if (PServ && Game.gcl.level < 2 && role != cN.HARASSER_NAME) continue
+        const flagName = city + flags[i]
         updateHighwayCreep(flagName, spawn, creeps, role)
     }
 }
