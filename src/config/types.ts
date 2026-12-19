@@ -45,7 +45,9 @@ function getRecipe(type: cN, energyAvailable: number, room: Room, boostTier?: nu
     case cN.SPAWN_BUILDER_NAME:
         return scalingBody([2, 3, 5], [WORK, CARRY, MOVE], energy)
     case cN.FERRY_NAME:
-        return scalingBody([2, 1], [CARRY, MOVE], energy, 30)
+        // PServ GCL race: RCL5 ferry is prio 0 and 30 parts (~150 spawn ticks) before GCL 2.
+        // Keep a ferry for the upgrade link; cap the body so it does not block miners/upgraders.
+        return scalingBody([2, 1], [CARRY, MOVE], energy, (PServ && Game.gcl.level < 2) ? 12 : 30)
     case cN.BREAKER_NAME:
         return breakerBody(energy, rcl, boostTier)
     case cN.MEDIC_NAME:
