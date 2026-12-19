@@ -459,8 +459,14 @@ function updateRepairer(spawn, memory: SpawnMemory, creeps){
 
 function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
     const room = spawn.room
-    const constructionSites = room.find(FIND_MY_CONSTRUCTION_SITES)
+    let constructionSites = room.find(FIND_MY_CONSTRUCTION_SITES)
     const storage = roomU.getStorage(room) as StructureStorage | StructureContainer | StructureSpawn
+    // PServ GCL race: after GCL 2, leftover road/tower builders zero WORK. GCL1 unchanged.
+    if (PServ && Game.gcl.level >= 2 && rcl >= 4 && storage && storage.structureType == STRUCTURE_STORAGE
+        && storage.store[RESOURCE_ENERGY] > 80000) {
+        constructionSites = _.filter(constructionSites, s =>
+            s.structureType == STRUCTURE_EXTENSION || s.structureType == STRUCTURE_SPAWN)
+    }
     let totalSites
     if (rcl < 4) {
         const repairSites = _.filter(room.find(FIND_STRUCTURES), structure => (structure.hits < (structure.hitsMax*0.3)) 
