@@ -239,8 +239,10 @@ function updateMilitary(city: string, memory, rooms, spawn, creeps) {
     const flags = ["harass", "powerMine", "deposit"]
     const roles = [cN.HARASSER_NAME, cN.POWER_MINER_NAME, cN.DEPOSIT_MINER_NAME]
     for (let i = 0; i < flags.length; i++) {
-        const flagName = city + flags[i]
         const role = roles[i]
+        // PServ GCL race: highway power/deposit miners steal spawn until GCL 2. Harassers stay.
+        if (PServ && Game.gcl.level < 2 && role != cN.HARASSER_NAME) continue
+        const flagName = city + flags[i]
         updateHighwayCreep(flagName, spawn, creeps, role)
     }
 }
@@ -457,8 +459,14 @@ function updateRepairer(spawn, memory: SpawnMemory, creeps){
 
 function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
     const room = spawn.room
-    const constructionSites = room.find(FIND_MY_CONSTRUCTION_SITES)
+    let constructionSites = room.find(FIND_MY_CONSTRUCTION_SITES)
     const storage = roomU.getStorage(room) as StructureStorage | StructureContainer | StructureSpawn
+    // PServ GCL race: after GCL 2, leftover road/tower builders zero WORK. GCL1 unchanged.
+    if (PServ && Game.gcl.level >= 2 && rcl >= 4 && storage && storage.structureType == STRUCTURE_STORAGE
+        && storage.store[RESOURCE_ENERGY] > 80000) {
+        constructionSites = _.filter(constructionSites, s =>
+            s.structureType == STRUCTURE_EXTENSION || s.structureType == STRUCTURE_SPAWN)
+    }
     let totalSites
     if (rcl < 4) {
         const repairSites = _.filter(room.find(FIND_STRUCTURES), structure => (structure.hits < (structure.hitsMax*0.3)) 
@@ -483,7 +491,8 @@ function updateBuilder(rcl, memory, spawn: StructureSpawn, creeps: [Creep]) {
         }
     }
     if(rcl >= 4 && Game.cpu.bucket > settings.bucket.repair + settings.bucket.range * cityFraction(room.name) && spawn.room.storage && spawn.room.storage.store[RESOURCE_ENERGY] > settings.energy.repair){
-        const walls = _.filter(spawn.room.find(FIND_STRUCTURES), 
+        // PServ GCL race: do not staff wall builders until GCL 2.
+        const walls = (PServ && Game.gcl.level < 2) ? [] : _.filter(spawn.room.find(FIND_STRUCTURES), 
             struct => ([STRUCTURE_RAMPART, STRUCTURE_WALL] as string[]).includes(struct.structureType) 
             && !roomU.isNukeRampart(struct.pos))
         if(walls.length){//find lowest hits wall
@@ -747,8 +756,10 @@ function updateRemotes(city: string, myCreeps: Creep[]){
                 cU.scheduleIfNeeded(cN.HARASSER_NAME, 1, false, spawn, myCreeps, remotes[i], 300)
             }
             if(defcon == 3){
+                // PServ GCL race: quads starve the spawn queue before GCL 2; harassers only.
                 cU.scheduleIfNeeded(cN.HARASSER_NAME, 2, false, spawn, myCreeps, remotes[i], 300)
-                cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
+                if(!(PServ && Game.gcl.level < 2))
+                    cU.scheduleIfNeeded(cN.QUAD_NAME, 4, false, spawn, myCreeps, remotes[i], 300)
             }
         }
     }

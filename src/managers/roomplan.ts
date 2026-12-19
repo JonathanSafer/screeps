@@ -222,6 +222,13 @@ const p = {
         const memory = spawn.memory
         const spawnFreeTime = memory.spawnAvailability
         if(spawnFreeTime < settings.spawnFreeTime) return null
+        // PServ GCL race: tip reserved 5 remotes while upgrader WORK was 0.
+        // Cap at 4 until GCL 2. Cap-at-2 (d7f4df9) starved RCL3.
+        if(PServ && Game.gcl.level < 2){
+            const remoteRooms = Object.keys(_.countBy(memory.sources, s => s.roomName))
+                .filter(r => r != city.name)
+            if(remoteRooms.length >= 4) return null
+        }
         let distance = 1
         const roomCoords = u.roomNameToPos(city.name)
         while(!remote){
@@ -475,7 +482,9 @@ const p = {
                 if(!noobMode || room.energyCapacityAvailable >= 800){//rcl3 with extensions done
                     p.buildRoads(room, plan)
                 }
-                if (room.controller.level >= 4 && room.storage) {
+                // PServ GCL race: walls sink energy that should hit the controller until GCL 2.
+                if (room.controller.level >= 4 && room.storage
+                    && !(PServ && Game.gcl.level < 2)) {
                     p.buildWalls(room, plan)
                 }
                 if (room.controller.level >= 6) {

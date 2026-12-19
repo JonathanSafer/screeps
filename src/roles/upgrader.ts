@@ -36,6 +36,8 @@ const rU = {
     },
 
     checkConstruction: function(creep){
+        // PServ GCL race: keep upgraders on the controller until GCL 2.
+        if(PServ && Game.gcl.level < 2) return
         if(!creep.memory.boosted && creep.memory.moveStatus != MoveStatus.STATIC){
             const extensionSite = _.find(creep.room.find(FIND_MY_CONSTRUCTION_SITES) as [ConstructionSite], c => c.structureType == STRUCTURE_EXTENSION
                 || c.structureType == STRUCTURE_CONTAINER
